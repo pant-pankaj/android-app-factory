@@ -288,9 +288,27 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
                 "archive_encryption": "WinZip AES-256", "source_repository": project.source_repository,
             }
             _add_bytes(archive, "EXPORT-MANIFEST.json", json.dumps(manifest, indent=2).encode())
+            _add_bytes(archive, "READ-ME-FIRST.txt", (
+                "ANDROID APP FACTORY — CLIENT HANDOVER\n"
+                "This is an AES-256 encrypted ZIP archive (WinZip AES).\n"
+                "On Windows, use 7-Zip to extract it; Windows File Explorer built-in ZIP extractor does not support WinZip AES.\n"
+                "Enter the passphrase created at export time.\n"
+                "Source code: source-code/; builds: build-artifacts/; signing: signing/; documents: documentation/.\n"
+                "The signing credentials file is highly sensitive. Transfer it separately from the archive passphrase.\n"
+            ).encode("utf-8"))
             if source_zip and "source_code" in selected:
-                _add_bytes(archive, "source-code/repository-source.zip", safe_source_zip)
-                _add_bytes(archive, "source-code/EXCLUDED-FILES-SECURITY-NOTE.txt", ("Sensitive/local files omitted from this handover:\n" + ("\n".join(excluded_source_files) if excluded_source_files else "None detected.") + "\n").encode())
+                import io
+                with zipfile.ZipFile(io.BytesIO(safe_source_zip)) as source:
+                    for item in source.infolist():
+                        if item.is_dir():
+                            continue
+                        normalized = PurePosixPath(item.filename)
+                        relative_parts = normalized.parts[1:] if len(normalized.parts) > 1 else normalized.parts
+                        if not relative_parts or ".." in relative_parts:
+                            continue
+                        _add_bytes(archive, "source-code/" + "/".join(relative_parts), source.read(item))
+                note = "Sensitive/local files omitted from this handover:\n" + ("\n".join(excluded_source_files) if excluded_source_files else "None detected.") + "\n"
+                _add_bytes(archive, "source-code/EXCLUDED-FILES-SECURITY-NOTE.txt", note.encode())
             if source_zip and "visual_assets" in selected:
                 import io
                 with zipfile.ZipFile(io.BytesIO(source_zip)) as source:
@@ -350,6 +368,18 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
     finally:
         if github:
             github.close()
+    # Validate archive structure before sending it to the browser.
+    try:
+        with pyzipper.AESZipFile(output_path, "r") as check:
+            names = set(check.namelist())
+            if not {"EXPORT-MANIFEST.json", "READ-ME-FIRST.txt"}.issubset(names) or len(names) < 3:
+                raise ValueError("Generated handover archive is incomplete")
+            if check.testzip() is not None:
+                raise ValueError("Generated handover archive failed integrity validation")
+    except (OSError, zipfile.BadZipFile, RuntimeError, ValueError) as exc:
+        output_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail="Generated handover archive failed integrity validation") from exc
+
     filename = f"{_safe_name(project.package_id)}-client-handover.zip"
     return FileResponse(
         output_path, media_type="application/zip", filename=filename,
