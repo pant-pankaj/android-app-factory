@@ -18,7 +18,12 @@ from app.database import SessionLocal
 from app.keystore_vault import KeystoreVault
 from app.models import AppProject, BuildJob
 from app.settings import settings
-from app.signing import SigningError, ensure_signing_identity, remove_signing_material
+from app.signing import (
+    SigningError,
+    ensure_signing_identity,
+    remove_signing_material,
+    verify_release_signature,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("android_factory.worker")
@@ -168,6 +173,10 @@ def process_job(job_id: str) -> None:
         )
         if not expected.is_file():
             raise RuntimeError("Gradle completed but the expected release artifact was not found")
+        apksigner = shutil.which(settings.apksigner_executable) or settings.apksigner_executable
+        verify_release_signature(
+            expected, job_data["build_type"], keytool, apksigner, signing_env
+        )
         artifact_root = Path(settings.artifact_root).resolve() / job_data["app_id"]
         artifact_root.mkdir(parents=True, exist_ok=True)
         artifact = artifact_root / f"{job_id}{expected.suffix}"
