@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     build_timeout_seconds: int = 1800
     build_clone_timeout_seconds: int = 300
 
-    # GitHub API token stays exclusively in protected InterServer runtime config.
+    # GitHub API token is required for private repo provisioning and stays on InterServer.
     github_token: str = ""
     github_api_base_url: str = "https://api.github.com"
 
