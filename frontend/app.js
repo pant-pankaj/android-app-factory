@@ -41,7 +41,8 @@
     ["source_code", "Complete source repository", true],
     ["build_artifacts", "Successful APK / AAB builds", true],
     ["project_documentation", "Handover document, technology and certificate details", true],
-    ["visual_assets", "App icons, screenshots and image assets", true],
+    ["visual_assets", "Source repository icons and images", true],
+    ["publishing_assets", "Google Play listing metadata, icon, feature graphic and screenshots", true],
     ["build_inventory", "Build history and SHA-256 checksums", true],
     ["signing_keystore", "Private JKS keystore", false],
     ["signing_credentials", "Keystore and key passwords (sensitive)", false],
@@ -125,6 +126,151 @@
     }
   }
 
+  function createPublishingPanel(app) {
+    const panel = make("section", "publishing-panel");
+    panel.append(make("h3", "", "Google Play Store listing"));
+    panel.append(make("p", "hint", "Save listing details and upload real publishing images for this app. Assets are stored separately per app and included in its handover export."));
+    const form = make("form", "publishing-form");
+    const fields = [
+      ["title", "Store title (30 characters)", "text", 30],
+      ["short_description", "Short description (80 characters)", "text", 80],
+      ["full_description", "Full description (4,000 characters)", "textarea", 4000],
+      ["category", "Category", "text", 80],
+      ["default_language", "Default language", "text", 20],
+      ["developer_name", "Developer display name", "text", 100],
+      ["support_email", "Support email", "email", 254],
+      ["website", "Website URL", "url", 500],
+      ["privacy_policy_url", "Privacy policy URL", "url", 500]
+    ];
+    const controls = {};
+    for (const [key, label, type, max] of fields) {
+      form.append(make("label", "", label));
+      const input = type === "textarea" ? make("textarea") : make("input");
+      if (type !== "textarea") input.type = type;
+      input.name = key;
+      input.maxLength = max;
+      if (type === "textarea") input.rows = 5;
+      input.placeholder = label;
+      controls[key] = input;
+      form.append(input);
+    }
+    const save = make("button", "button button-primary", "Save store listing details");
+    save.type = "submit";
+    form.append(save);
+    const status = make("p", "message", "");
+    status.setAttribute("role", "status");
+    form.append(status);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      save.disabled = true;
+      try {
+        const metadata = Object.fromEntries(fields.map(([key]) => [key, controls[key].value.trim()]));
+        await api(`/apps/${encodeURIComponent(app.id)}/publishing/metadata`, {
+          method: "PUT", body: JSON.stringify(metadata)
+        });
+        status.textContent = "Store listing details saved for this app.";
+        status.classList.add("success");
+      } catch (error) {
+        status.textContent = error.message;
+        status.classList.remove("success");
+      } finally { save.disabled = false; }
+    });
+    panel.append(form);
+
+    const upload = make("div", "publishing-upload");
+    upload.append(make("h4", "", "Upload publishing images"));
+    const role = make("select");
+    for (const [value, label] of [
+      ["app_icon", "Play Store app icon — 512 × 512"],
+      ["feature_graphic", "Feature graphic — 1024 × 500"],
+      ["phone_screenshot", "Phone screenshot"],
+      ["tablet_screenshot", "Tablet screenshot"],
+      ["other", "Other publishing image"]
+    ]) {
+      const option = make("option", "", label);
+      option.value = value;
+      role.append(option);
+    }
+    const file = make("input");
+    file.type = "file";
+    file.accept = "image/png,image/jpeg,image/webp";
+    const send = make("button", "button button-quiet", "Upload image");
+    send.type = "button";
+    const assetStatus = make("p", "message", "");
+    send.addEventListener("click", async () => {
+      if (!file.files || !file.files[0]) {
+        assetStatus.textContent = "Choose a PNG, JPEG or WebP image first.";
+        return;
+      }
+      const selected = file.files[0];
+      if (selected.size > 15 * 1024 * 1024) {
+        assetStatus.textContent = "Each image must be 15 MB or smaller.";
+        return;
+      }
+      send.disabled = true;
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Could not read selected image."));
+          reader.readAsDataURL(selected);
+        });
+        const mime = selected.type;
+        if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new Error("Use PNG, JPEG or WebP.");
+        await api(`/apps/${encodeURIComponent(app.id)}/publishing/assets`, {
+          method: "POST",
+          body: JSON.stringify({ role: role.value, filename: selected.name, mime_type: mime, content_base64: String(dataUrl).split(",")[1] })
+        });
+        file.value = "";
+        assetStatus.textContent = "Image uploaded.";
+        assetStatus.classList.add("success");
+        await loadPublishingAssets(app, assetList);
+      } catch (error) {
+        assetStatus.textContent = error.message;
+        assetStatus.classList.remove("success");
+      } finally { send.disabled = false; }
+    });
+    upload.append(role, file, send, assetStatus);
+    panel.append(upload);
+    const assetList = make("div", "publishing-assets");
+    panel.append(make("h4", "", "Saved assets"));
+    panel.append(assetList);
+    loadPublishingAssets(app, assetList);
+    api(`/apps/${encodeURIComponent(app.id)}/publishing`).then(data => {
+      for (const [key, input] of Object.entries(controls)) input.value = data.metadata?.[key] || "";
+    }).catch(error => { status.textContent = error.message; });
+    return panel;
+  }
+
+  async function loadPublishingAssets(app, target) {
+    try {
+      const data = await api(`/apps/${encodeURIComponent(app.id)}/publishing`);
+      target.replaceChildren();
+      if (!data.assets.length) {
+        target.append(make("p", "hint", "No Play Store publishing images uploaded yet."));
+        return;
+      }
+      for (const asset of data.assets) {
+        const row = make("div", "publishing-asset-row");
+        row.append(make("span", "", `${asset.role.replaceAll("_", " ")} · ${asset.filename} · ${Math.ceil(asset.size_bytes / 1024)} KB`));
+        const remove = make("button", "button button-quiet", "Remove");
+        remove.type = "button";
+        remove.addEventListener("click", async () => {
+          remove.disabled = true;
+          try {
+            await api(`/apps/${encodeURIComponent(app.id)}/publishing/assets/${encodeURIComponent(asset.id)}`, { method: "DELETE" });
+            await loadPublishingAssets(app, target);
+          } catch (error) {
+            target.append(make("p", "message", error.message));
+            remove.disabled = false;
+          }
+        });
+        row.append(remove);
+        target.append(row);
+      }
+    } catch (error) { target.replaceChildren(make("p", "message", error.message)); }
+  }
+
   function renderApps() {
     const root = $("appsList");
     root.replaceChildren();
@@ -151,6 +297,7 @@
       const jobArea = make("div", "jobs-area");
       jobArea.dataset.appId = app.id;
       card.append(jobArea);
+      card.append(createPublishingPanel(app));
       card.append(createExportPanel(app));
       root.append(card);
       loadJobs(app, jobArea);
