@@ -1,0 +1,44 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class AppProject(Base):
+    __tablename__ = "app_projects"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    package_id: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_repository: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    signing_key_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    jobs: Mapped[list["BuildJob"]] = relationship(back_populates="app", cascade="all, delete-orphan")
+
+
+class BuildJob(Base):
+    __tablename__ = "build_jobs"
+    __table_args__ = (Index("ix_build_jobs_status_created", "status", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    app_id: Mapped[str] = mapped_column(ForeignKey("app_projects.id", ondelete="CASCADE"), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="queued", nullable=False)
+    build_type: Mapped[str] = mapped_column(String(12), default="aab", nullable=False)
+    requested_task: Mapped[str] = mapped_column(String(80), default="bundleRelease", nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    artifact_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    app: Mapped[AppProject] = relationship(back_populates="jobs")
