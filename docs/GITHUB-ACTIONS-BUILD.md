@@ -1,33 +1,31 @@
 # GitHub Actions Android builds
 
-## Build execution
+## Automated factory flow
 
-Android compilation and release signing run on GitHub-hosted `ubuntu-latest` runners. InterServer is the factory control plane and encrypted signing-key vault; it does not run Gradle or the Android SDK for release builds.
+The factory creates a private repository for a new app (unless an existing private repository is supplied), writes a minimal Android application project, installs the release workflow, and provisions a unique per-app JKS key as encrypted repository Actions secrets.
 
-The reusable workflow template is at `templates/github-actions-android/.github/workflows/android-build.yml`. Copy it into each generated app repository at `.github/workflows/android-build.yml`. The current workflow is manually dispatched from the repository Actions tab and accepts `apk` or `aab`.
+The workflow runs on GitHub-hosted ubuntu-latest runners. It installs JDK 17, Android SDK platform/build tools, and Gradle 8.9, builds the selected APK/AAB, verifies the artifact signature, and uploads it with a 30-day retention period. InterServer does not run Android compilation.
 
-## Required app project contract
+## Required InterServer configuration
 
-- Gradle wrapper at repository root.
-- Android application module named `app`.
-- Release signing configuration reads `AAF_SIGNING_STORE_FILE`, `AAF_SIGNING_STORE_PASSWORD`, `AAF_SIGNING_KEY_ALIAS`, `AAF_SIGNING_KEY_PASSWORD`, and `AAF_SIGNING_STORE_TYPE`.
-- Standard output paths: `app/build/outputs/apk/release/*.apk` and `app/build/outputs/bundle/release/*.aab`.
+- GITHUB_TOKEN: GitHub credential with permission to create private repositories for the authenticated user, write repository contents, manage Actions secrets, and dispatch workflows.
+- KEYSTORE_MASTER_KEY_B64: base64-encoded 32-byte AES-GCM vault master key.
+- KEYSTORE_VAULT_ROOT: persistent protected location for encrypted per-app JKS bundles.
+- KEYTOOL_EXECUTABLE: keytool executable from the installed JDK.
+- ARTIFACT_ROOT: protected persistent location for downloaded APK/AAB files.
 
-## Required repository secrets
+The GitHub credential stays on InterServer. Repository secrets are encrypted with the repository's Actions public key using libsodium sealed boxes before upload.
 
-The factory must provision these encrypted Actions secrets separately for each private app repository:
+## App repository contract
 
-- `AAF_SIGNING_KEYSTORE_BASE64`
-- `AAF_SIGNING_STORE_PASSWORD`
-- `AAF_SIGNING_KEY_PASSWORD`
-- `AAF_SIGNING_KEY_ALIAS`
+The generated starter project uses Android Gradle Plugin 8.7.3, Gradle 8.9, JDK 17, SDK 35, and an app application module. Its release signing configuration reads AAF_SIGNING_STORE_FILE, AAF_SIGNING_STORE_PASSWORD, AAF_SIGNING_KEY_ALIAS, AAF_SIGNING_KEY_PASSWORD, and AAF_SIGNING_STORE_TYPE.
 
-The InterServer vault remains the recovery copy. GitHub receives only encrypted repository secrets. Never print or log secret values.
+The repository receives four encrypted Actions secrets: AAF_SIGNING_KEYSTORE_BASE64, AAF_SIGNING_STORE_PASSWORD, AAF_SIGNING_KEY_PASSWORD, and AAF_SIGNING_KEY_ALIAS.
+
+## Job lifecycle and artifact retrieval
+
+The API dispatches workflow_dispatch with the chosen build type and records the source revision. Job reads poll the matching workflow run, map GitHub states to factory states, fetch the workflow artifact ZIP on success, validate archive paths and extract exactly one APK/AAB into ARTIFACT_ROOT. The dashboard refreshes status automatically and offers an authenticated download.
 
 ## Security
 
-The workflow uses `workflow_dispatch`, read-only repository permissions, and a GitHub-hosted ephemeral runner. Do not add signing secrets to pull-request workflows. A Gradle build can execute arbitrary code and read all secrets made available to that job, so only reviewed source code is eligible for release signing.
-
-## Current integration boundary
-
-This commit adds the workflow template and documents the target topology. The factory API does not yet create per-app repositories, upload Actions secrets, dispatch workflows, synchronize run state, or proxy private artifacts. The dashboard's current queue therefore remains a stored request until those backend integrations are implemented. Do not treat a queued record as a running GitHub build.
+Gradle scripts execute arbitrary code and can read credentials exposed to a workflow. Only trusted, reviewed private repositories may run signing workflows. Signing workflows are manually dispatched; do not add signing secrets to pull-request jobs. The server keeps its own encrypted recovery copy of the signing identity. Never commit keystores, passwords, GitHub tokens, or vault master keys.
