@@ -28,11 +28,23 @@ def _allowed_repository(url: str | None) -> bool:
     if not url:
         return False
     parsed = urlparse(url)
-    if parsed.scheme != "https" or parsed.hostname not in {"github.com", "www.github.com"}:
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc.lower() not in {"github.com", "www.github.com"}
+        or parsed.query
+        or parsed.fragment
+    ):
         return False
-    normalized = f"{parsed.hostname}/{parsed.path.strip('/').removesuffix('.git')}"
-    allowed = {item.strip().lower() for item in settings.build_allowed_repositories.split(",") if item.strip()}
-    return normalized.lower() in allowed
+    path_parts = parsed.path.strip("/").removesuffix(".git").split("/")
+    if len(path_parts) != 2 or not all(path_parts):
+        return False
+    normalized = "/".join(path_parts).lower()
+    allowed = {
+        item.strip().lower()
+        for item in settings.build_allowed_repositories.split(",")
+        if item.strip()
+    }
+    return normalized in allowed
 
 
 def _run(command: list[str], *, cwd: Path, env: dict[str, str], timeout: int) -> None:
