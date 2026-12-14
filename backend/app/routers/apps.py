@@ -1,6 +1,8 @@
 import json
+import re
 import tempfile
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -14,7 +16,7 @@ from app.models import AppProject
 from app.schemas import AppCreate, AppRead
 from app.security import require_api_token
 from app.settings import settings
-from app.signing import SigningError, ensure_signing_identity, remove_signing_material
+from app.signing import SigningError, ensure_signing_identity
 
 router = APIRouter(prefix="/api/apps", tags=["apps"], dependencies=[Depends(require_api_token)])
 
@@ -24,49 +26,51 @@ def list_apps(db: Session = Depends(get_db)) -> list[AppProject]:
     return list(db.scalars(select(AppProject).order_by(AppProject.created_at.desc())).all())
 
 
+def _repository_slug(name: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", name.strip()).strip(".-").lower()
+    return (slug[:70] or "android-app") + "-" + uuid4().hex[:8]
+
+
 @router.post("", response_model=AppRead, status_code=status.HTTP_201_CREATED)
 def create_app(payload: AppCreate, db: Session = Depends(get_db)) -> AppProject:
-    if not payload.source_repository:
-        raise HTTPException(
-            status_code=422,
-            detail="A private GitHub Android project repository is required before app registration.",
-        )
-    try:
-        full_name = repository_name(payload.source_repository)
-    except GitHubIntegrationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
+    if not settings.keystore_master_key_b64:
+        raise HTTPException(status_code=503, detail="KEYSTORE_MASTER_KEY_B64 is not configured on the factory server")
     project = AppProject(**payload.model_dump())
     db.add(project)
     try:
         db.flush()
-        if not settings.keystore_master_key_b64:
-            raise GitHubIntegrationError("KEYSTORE_MASTER_KEY_B64 is not configured on the factory server")
         vault = KeystoreVault(settings.keystore_vault_root, settings.keystore_master_key_b64)
-        work_root = Path(settings.build_work_root) / project.id
+        with tempfile.TemporaryDirectory(prefix="aaf-provision-") as temp:
+            ensure_signing_identity(project.id, vault, settings.keytool_executable, Path(temp))
+        signing = json.loads(vault.retrieve(project.id))
+
+        github = GitHubActions()
         try:
-            with tempfile.TemporaryDirectory(prefix="aaf-provision-", dir=work_root.parent) as temp:
-                _, credentials = ensure_signing_identity(
-                    project.id, vault, settings.keytool_executable, Path(temp)
+            if project.source_repository:
+                full_name = repository_name(project.source_repository)
+                repo = github.get_repository(full_name)
+                if repo.get("visibility") != "private":
+                    raise GitHubIntegrationError("Android app source repositories must be private")
+                branch = repo.get("default_branch") or "main"
+            else:
+                repo_name = _repository_slug(payload.name)
+                repo, branch = github.generate_android_repository(
+                    repo_name, payload.package_id, payload.description or payload.name
                 )
-                signing = json.loads(vault.retrieve(project.id))
-                signing["keystore_b64"] = signing["keystore_b64"]
-            github = GitHubActions()
-            try:
-                branch, _ = github.prepare_repository(full_name, signing)
-            finally:
-                github.close()
-            project.github_default_branch = branch
-            project.signing_key_ref = f"keystores/{project.id}.jks.enc"
+                project.source_repository = repo["html_url"]
+            github.install_workflow(repository_name(project.source_repository), branch)
+            github.provision_secrets(repository_name(project.source_repository), signing)
         finally:
-            remove_signing_material(work_root)
+            github.close()
+        project.github_default_branch = branch
+        project.signing_key_ref = f"keystores/{project.id}.jks.enc"
         db.commit()
-    except (GitHubIntegrationError, SigningError, OSError, ValueError) as exc:
-        db.rollback()
-        raise HTTPException(status_code=502, detail=f"App provisioning failed: {exc}") from exc
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="An app with this package ID already exists") from exc
+    except (GitHubIntegrationError, SigningError, OSError, ValueError, KeyError) as exc:
+        db.rollback()
+        raise HTTPException(status_code=502, detail=f"App provisioning failed: {exc}") from exc
     db.refresh(project)
     return project
 
