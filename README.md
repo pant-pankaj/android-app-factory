@@ -14,7 +14,7 @@ A self-hosted web platform for generating, building, signing, and downloading An
 
 - FastAPI API, authenticated dashboard, persistent app registry and build jobs.
 - Create-app flow provisions a private GitHub repository with a starter Android project when no source repository is supplied.
-- Per-app JKS signing identity creation and encrypted server-side custody.
+- Per-app JKS signing identity creation with required owner/company/department/city/state/country certificate subject fields, RSA-3072 keys, X.509 certificate fingerprints, unique aliases and encrypted server-side custody. The immutable System ID is the app UUID; existing identities are never silently regenerated.
 - GitHub Actions workflow installation and encrypted repository-secret provisioning.
 - APK/AAB workflow dispatch, run-state synchronization, GitHub artifact retrieval and authenticated dashboard downloads.
 - Per-app Google Play listing metadata and publishing-image workspace (icon, feature graphic, phone/tablet screenshots); assets are stored in the InterServer runtime data directory and included in the app-specific handover ZIP.
@@ -37,7 +37,7 @@ The GitHub token must have permission to create private repositories for the aut
 
 1. Connect to the dashboard with the factory API token.
 2. Create an app. Leave the repository field blank to create a private GitHub repo and starter Android project automatically, or provide an existing private Android project repository.
-3. The server creates a unique signing key, encrypts it in its vault, installs the release workflow, and provisions encrypted repository Actions secrets.
+3. The server assigns a unique System ID, creates a new per-app JKS signing key and X.509 certificate from the submitted certificate subject, records the certificate fingerprint and serial number, encrypts the identity in its vault, installs the release workflow, and provisions encrypted repository Actions secrets. Certificate subject details are immutable after creation; existing app keys are never regenerated.
 4. Queue APK or AAB. The API dispatches GitHub Actions; the dashboard refreshes the run status.
 5. On success, the API retrieves the artifact from GitHub and exposes it through the authenticated download endpoint.
 6. Upload the downloaded AAB to Google Play Console manually.
