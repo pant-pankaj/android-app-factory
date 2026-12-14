@@ -40,3 +40,56 @@ def test_release_workflow_builds_and_uploads_both_artifact_types() -> None:
     assert ":app:bundleRelease" in workflow
     assert "actions/upload-artifact@v4" in workflow
     assert "test \"$EXPECTED\" = \"$ACTUAL\"" in workflow
+
+
+
+def test_latest_run_matches_requested_build_type() -> None:
+    from app.github_actions import GitHubActions
+
+    client = GitHubActions.__new__(GitHubActions)
+    calls = []
+
+    def fake_request(method: str, path: str, **kwargs):
+        calls.append(path)
+        if path.endswith("/runs"):
+            return {"workflow_runs": [
+                {"id": 200, "head_sha": "same-sha"},
+                {"id": 100, "head_sha": "same-sha"},
+            ]}
+        if path.endswith("/200/jobs"):
+            return {"jobs": [{"steps": [
+                {"name": "Build APK", "conclusion": "success"},
+                {"name": "Build AAB", "conclusion": "skipped"},
+            ]}]}
+        if path.endswith("/100/jobs"):
+            return {"jobs": [{"steps": [
+                {"name": "Build APK", "conclusion": "skipped"},
+                {"name": "Build AAB", "conclusion": "success"},
+            ]}]}
+        raise AssertionError(path)
+
+    client._request = fake_request
+    selected = client.latest_run("owner/repo", "main", "same-sha", "aab")
+    assert selected == {"id": 100, "head_sha": "same-sha"}
+    assert calls == [
+        "/repos/owner/repo/actions/workflows/android-build.yml/runs",
+        "/repos/owner/repo/actions/runs/200/jobs",
+        "/repos/owner/repo/actions/runs/100/jobs",
+    ]
+
+
+def test_latest_run_does_not_guess_when_matching_build_step_is_missing() -> None:
+    from app.github_actions import GitHubActions
+
+    client = GitHubActions.__new__(GitHubActions)
+
+    def fake_request(method: str, path: str, **kwargs):
+        if path.endswith("/runs"):
+            return {"workflow_runs": [{"id": 200, "head_sha": "same-sha"}]}
+        return {"jobs": [{"steps": [
+            {"name": "Build APK", "conclusion": "success"},
+            {"name": "Build AAB", "conclusion": "skipped"},
+        ]}]}
+
+    client._request = fake_request
+    assert client.latest_run("owner/repo", "main", "same-sha", "aab") is None
