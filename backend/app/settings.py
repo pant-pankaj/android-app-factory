@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     data_root: str = "./data"
     database_url: str = "sqlite:///./factory.db"
     admin_api_token: str = ""
+    keystore_master_key_b64: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
