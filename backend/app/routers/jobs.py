@@ -68,14 +68,24 @@ def list_jobs(app_id: str, db: Session = Depends(get_db)) -> list[BuildJob]:
 
 def _sync_job(job: BuildJob, db: Session) -> None:
     project = job.app
-    if not project or not project.source_repository or job.status in {"succeeded", "failed", "cancelled"}:
+    if not project or not project.source_repository or job.status in {"succeeded", "cancelled"}:
         return
+    # Recover historical jobs that were linked to a same-commit run of the
+    # opposite build type (for example an APK run attached to an AAB request).
+    if job.status == "failed":
+        if job.error_message != "GitHub workflow succeeded but no downloadable artifact was found":
+            return
+        job.github_run_id = None
+        job.github_artifact_id = None
+        job.artifact_path = None
+        job.error_message = None
+        job.status = "queued"
     try:
         full_name = repository_name(project.source_repository)
         github = GitHubActions()
         try:
             if not job.github_run_id:
-                run = github.latest_run(full_name, project.github_default_branch or "main", job.source_revision or "")
+                run = github.latest_run(full_name, project.github_default_branch or "main", job.source_revision or "", job.build_type)
                 if not run:
                     return
                 job.github_run_id = int(run["id"])
