@@ -54,10 +54,10 @@ def create_app(payload: AppCreate, db: Session = Depends(get_db)) -> AppProject:
                 branch = repo.get("default_branch") or "main"
             else:
                 repo_name = _repository_slug(payload.name)
-                repo, branch = github.generate_android_repository(
+                full_name, branch = github.generate_android_repository(
                     repo_name, payload.package_id, payload.description or payload.name
                 )
-                project.source_repository = repo["html_url"]
+                project.source_repository = f"https://github.com/{full_name}"
             github.install_workflow(repository_name(project.source_repository), branch)
             github.provision_secrets(repository_name(project.source_repository), signing)
         finally:
