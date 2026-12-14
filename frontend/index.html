@@ -50,7 +50,22 @@
           <input id="sourceRepository" name="source_repository" type="url" placeholder="https://github.com/owner/repository">
           <label for="description">Description (optional)</label>
           <textarea id="description" name="description" rows="3" maxlength="4000" placeholder="What does this app do?"></textarea>
-          <button class="button button-primary" type="submit">Create app</button>
+          <h3>New signing identity &amp; certificate</h3>
+          <p class="hint">A new unique JKS keystore and X.509 certificate will be generated for every app. These details become part of the permanent certificate and cannot be edited after creation.</p>
+          <label for="certificateCommonName">Certificate owner / full name (CN)</label>
+          <input id="certificateCommonName" name="certificate_common_name" maxlength="128" placeholder="Client or owner full name" required>
+          <label for="certificateOrganization">Company / organization (O)</label>
+          <input id="certificateOrganization" name="certificate_organization" maxlength="128" placeholder="Company name" required>
+          <label for="certificateUnit">Department / organizational unit (OU)</label>
+          <input id="certificateUnit" name="certificate_organizational_unit" maxlength="128" placeholder="Development" required>
+          <label for="certificateCity">City / locality (L)</label>
+          <input id="certificateCity" name="certificate_city" maxlength="128" placeholder="City" required>
+          <label for="certificateState">State / province (ST)</label>
+          <input id="certificateState" name="certificate_state" maxlength="128" placeholder="State or province" required>
+          <label for="certificateCountry">Country code (C)</label>
+          <input id="certificateCountry" name="certificate_country" minlength="2" maxlength="2" pattern="[A-Za-z]{2}" placeholder="US" required>
+          <p class="hint">Key algorithm: RSA 3072 · Certificate: X.509 · Validity: 10,000 days. System ID is generated automatically.</p>
+          <button class="button button-primary" type="submit">Create app &amp; generate identity</button>
         </form>
         <p id="createMessage" class="message" role="status"></p>
       </section>

@@ -12,6 +12,12 @@ class AppCreate(BaseModel):
     package_id: str = Field(min_length=3, max_length=255)
     description: str | None = Field(default=None, max_length=4000)
     source_repository: str | None = Field(default=None, max_length=500)
+    certificate_common_name: str = Field(min_length=1, max_length=128)
+    certificate_organization: str = Field(min_length=1, max_length=128)
+    certificate_organizational_unit: str = Field(min_length=1, max_length=128)
+    certificate_city: str = Field(min_length=1, max_length=128)
+    certificate_state: str = Field(min_length=1, max_length=128)
+    certificate_country: str = Field(min_length=2, max_length=2)
 
     @field_validator("package_id")
     @classmethod
@@ -19,6 +25,23 @@ class AppCreate(BaseModel):
         value = value.strip()
         if not PACKAGE_PATTERN.fullmatch(value):
             raise ValueError("Use a valid Android application ID, e.g. com.example.myapp")
+        return value
+
+    @field_validator("certificate_country")
+    @classmethod
+    def validate_country_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not re.fullmatch(r"[A-Z]{2}", value):
+            raise ValueError("Country must be a two-letter ISO country code, e.g. US or IN")
+        return value
+
+    @field_validator("certificate_common_name", "certificate_organization",
+                     "certificate_organizational_unit", "certificate_city", "certificate_state")
+    @classmethod
+    def normalize_certificate_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Certificate details cannot be blank")
         return value
 
     @field_validator("source_repository")
@@ -40,6 +63,16 @@ class AppRead(BaseModel):
     description: str | None
     source_repository: str | None
     github_default_branch: str | None = None
+    signing_key_alias: str | None = None
+    certificate_common_name: str | None = None
+    certificate_organization: str | None = None
+    certificate_organizational_unit: str | None = None
+    certificate_city: str | None = None
+    certificate_state: str | None = None
+    certificate_country: str | None = None
+    certificate_fingerprint_sha256: str | None = None
+    certificate_serial_number: str | None = None
+    certificate_validity_days: int | None = None
     created_at: datetime
     updated_at: datetime
 

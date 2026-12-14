@@ -45,3 +45,8 @@ footer{font-size:12px;margin-top:26px;flex-wrap:wrap}
 .publishing-asset-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px;border:1px solid #2c4058;border-radius:9px;background:#0d1929;font-size:12px;color:#c8d6e8;overflow-wrap:anywhere}
 .publishing-asset-row .button{flex:0 0 auto}
 @media(max-width:560px){.publishing-form{grid-template-columns:1fr}.publishing-upload{grid-template-columns:1fr}.publishing-asset-row{align-items:flex-start;flex-direction:column}}
+
+.identity-profile{margin-top:12px;padding:12px;border:1px solid #354a64;border-radius:10px;background:#101d2e;overflow-wrap:anywhere}
+.identity-profile h4{margin:0 0 8px;color:#d7e3f4;font-size:13px}
+.identity-profile .package{line-height:1.5}
+.stack-form h3{margin:20px 0 4px;padding-top:14px;border-top:1px solid #34465f;font-size:15px}

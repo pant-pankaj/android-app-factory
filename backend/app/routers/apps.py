@@ -40,9 +40,25 @@ def create_app(payload: AppCreate, db: Session = Depends(get_db)) -> AppProject:
     try:
         db.flush()
         vault = KeystoreVault(settings.keystore_vault_root, settings.keystore_master_key_b64)
+        certificate_subject = {
+            "common_name": project.certificate_common_name,
+            "organization": project.certificate_organization,
+            "organizational_unit": project.certificate_organizational_unit,
+            "city": project.certificate_city,
+            "state": project.certificate_state,
+            "country": project.certificate_country,
+        }
         with tempfile.TemporaryDirectory(prefix="aaf-provision-") as temp:
-            ensure_signing_identity(project.id, vault, settings.keytool_executable, Path(temp))
+            ensure_signing_identity(
+                project.id, vault, settings.keytool_executable, Path(temp),
+                certificate_subject=certificate_subject,
+            )
         signing = json.loads(vault.retrieve(project.id))
+        metadata = signing.get("certificate_metadata") or {}
+        project.signing_key_alias = signing.get("key_alias")
+        project.certificate_fingerprint_sha256 = metadata.get("certificate_fingerprint_sha256")
+        project.certificate_serial_number = metadata.get("certificate_serial_number")
+        project.certificate_validity_days = metadata.get("certificate_validity_days", 10000)
 
         github = GitHubActions()
         try:
