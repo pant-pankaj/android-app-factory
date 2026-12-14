@@ -7,7 +7,7 @@ from fastapi import FastAPI
 
 from app.database import Base, engine
 from app import models  # noqa: F401 - registers ORM tables with Base
-from app.routers import apps, job_detail, jobs
+from app.routers import apps, exports, job_detail, jobs
 from app.settings import settings
 
 
@@ -43,6 +43,7 @@ app = FastAPI(
     redoc_url=None,
 )
 app.include_router(apps.router)
+app.include_router(exports.router)
 app.include_router(jobs.router)
 app.include_router(job_detail.router)
 
