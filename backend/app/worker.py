@@ -132,6 +132,11 @@ def process_job(job_id: str) -> None:
         _, signing_env = ensure_signing_identity(
             job_data["app_id"], vault, keytool, workspace
         )
+        with SessionLocal() as db:
+            app_record = db.get(AppProject, job_data["app_id"])
+            if app_record is not None and not app_record.signing_key_ref:
+                app_record.signing_key_ref = f"keystores/{job_data['app_id']}.jks.enc"
+                db.commit()
         env = os.environ.copy()
         env.update(signing_env)
         env["ANDROID_HOME"] = settings.android_sdk_root
