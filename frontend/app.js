@@ -86,20 +86,9 @@
       message("createMessage", "Select at least one export item.");
       return;
     }
-    const passphrase = window.prompt("Create an archive passphrase (minimum 12 characters). Keep it separate from the downloaded ZIP:");
-    if (!passphrase) return;
-    if (passphrase.length < 12) {
-      message("createMessage", "The archive passphrase must be at least 12 characters.");
-      return;
-    }
-    const confirmation = window.prompt("Re-enter the archive passphrase to confirm:");
-    if (confirmation !== passphrase) {
-      message("createMessage", "Passphrases did not match. No export was created.");
-      return;
-    }
     const originalText = button.textContent;
     button.disabled = true;
-    button.textContent = "Preparing encrypted package…";
+    button.textContent = "Preparing ZIP package…";
     const panel = button.closest(".export-panel");
     const status = panel.querySelector(".message");
     status.textContent = "Generating the client-specific export. Large source repositories may take a moment.";
@@ -111,7 +100,7 @@
           "Content-Type": "application/json",
           Authorization: `Bearer ${state.token}`
         },
-        body: JSON.stringify({ assets, complete_package: completePackage, passphrase })
+        body: JSON.stringify({ assets, complete_package: completePackage })
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
@@ -126,7 +115,7 @@
       anchor.click();
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
-      status.textContent = "Encrypted client package downloaded. Store the archive passphrase separately; it cannot be recovered by the Factory.";
+      status.textContent = "Standard ZIP downloaded. It opens in Windows File Explorer and WinRAR. It is not password-protected; private signing files are excluded from Complete Package unless selected separately.";
       status.classList.add("success");
     } catch (error) {
       status.textContent = error.message;
