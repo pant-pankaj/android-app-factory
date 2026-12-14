@@ -64,7 +64,7 @@
       jobArea.dataset.appId = app.id;
       card.append(jobArea);
       root.append(card);
-      loadJobs(app.id, jobArea);
+      loadJobs(app, jobArea);
     }
   }
 
@@ -74,7 +74,8 @@
     setConnection(true, "Connected");
   }
 
-  async function loadJobs(appId, target) {
+  async function loadJobs(app, target) {
+    const appId = app.id;
     try {
       const jobs = await api(`/apps/${encodeURIComponent(appId)}/jobs`);
       target.replaceChildren();
@@ -206,7 +207,7 @@
     if (state.token && state.apps.length) {
       for (const app of state.apps) {
         const target = document.querySelector(`.jobs-area[data-app-id="${CSS.escape(app.id)}"]`);
-        if (target) loadJobs(app.id, target);
+        if (target) loadJobs(app, target);
       }
     }
   }, 15000);
