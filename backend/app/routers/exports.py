@@ -83,6 +83,37 @@ def _certificate_info(keytool: str, keystore: Path, bundle: dict) -> tuple[bytes
     return pem.stdout.encode("ascii"), details.stdout + details.stderr
 
 
+def _sanitized_source_archive(source_zip: bytes) -> tuple[bytes, list[str]]:
+    """Repackage source while excluding common local secrets and generated build output."""
+    import io
+    blocked_dirs = {".git", ".gradle", ".idea", "__pycache__", "node_modules", "build"}
+    blocked_names = {"local.properties", "id_rsa", "id_ed25519", "credentials.json"}
+    blocked_suffixes = {".jks", ".keystore", ".p12", ".pfx", ".pem", ".key"}
+    output = io.BytesIO()
+    excluded = []
+    total = 0
+    with zipfile.ZipFile(io.BytesIO(source_zip)) as source, zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as target:
+        for item in source.infolist():
+            if item.is_dir():
+                continue
+            path = PurePosixPath(item.filename)
+            parts = [part.lower() for part in path.parts]
+            name = path.name.lower()
+            mode = (item.external_attr >> 16) & 0o170000
+            if (any(part in blocked_dirs for part in parts) or name in blocked_names
+                    or name == ".env" or name.startswith(".env.")
+                    or path.suffix.lower() in blocked_suffixes
+                    or name.startswith("service-account")
+                    or mode == 0o120000):
+                excluded.append(item.filename)
+                continue
+            total += item.file_size
+            if total > 1024 * 1024 * 1024:
+                raise ValueError("Source repository expands beyond the 1 GB handover limit")
+            target.writestr(item.filename, source.read(item))
+    return output.getvalue(), excluded
+
+
 def _source_facts(source_zip: bytes) -> dict:
     facts = {"technologies": [], "build_files": [], "image_assets": [], "permissions": [], "dependencies": []}
     try:
@@ -242,6 +273,7 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
             source_zip = github.download_source_archive(full_name, project.github_default_branch or "main")
 
         facts = _source_facts(source_zip) if source_zip else None
+        safe_source_zip, excluded_source_files = _sanitized_source_archive(source_zip) if source_zip and "source_code" in selected else (None, [])
         jobs = list(db.scalars(select(BuildJob).where(BuildJob.app_id == app_id).order_by(BuildJob.created_at.desc())).all())
         cert_details = None
         pem = None
@@ -263,7 +295,8 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
             }
             _add_bytes(archive, "EXPORT-MANIFEST.json", json.dumps(manifest, indent=2).encode())
             if source_zip and "source_code" in selected:
-                _add_bytes(archive, "source-code/repository-source.zip", source_zip)
+                _add_bytes(archive, "source-code/repository-source.zip", safe_source_zip)
+                _add_bytes(archive, "source-code/EXCLUDED-FILES-SECURITY-NOTE.txt", ("Sensitive/local files omitted from this handover:\n" + ("\n".join(excluded_source_files) if excluded_source_files else "None detected.") + "\n").encode())
             if source_zip and "visual_assets" in selected:
                 import io
                 with zipfile.ZipFile(io.BytesIO(source_zip)) as source:
