@@ -98,11 +98,16 @@ def ensure_signing_identity(
 
 def _fingerprint(output: str) -> str | None:
     for line in output.splitlines():
-        if "sha256" in line.lower() and ":" in line:
-            value = line.rsplit(":", 1)[-1]
-            normalized = "".join(ch for ch in value if ch.lower() in "0123456789abcdef")
-            if len(normalized) == 64:
-                return normalized.lower()
+        lowered = line.lower()
+        if "sha-256 digest:" in lowered:
+            value = line.split(":", 1)[-1]
+        elif "sha256:" in lowered:
+            value = line[lowered.index("sha256:") + len("sha256:") :]
+        else:
+            continue
+        normalized = "".join(ch for ch in value if ch.lower() in "0123456789abcdef")
+        if len(normalized) == 64:
+            return normalized.lower()
     return None
 
 
