@@ -1,0 +1,357 @@
+"""Authenticated, per-project client handover exports.
+
+The export is generated on demand, AES-encrypted, and never persists signing
+passwords in the export directory after the response has been sent.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
+from typing import Literal
+from uuid import uuid4
+from xml.etree import ElementTree
+
+import pyzipper
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
+
+from app.database import get_db
+from app.github_actions import GitHubActions, GitHubIntegrationError, repository_name
+from app.keystore_vault import KeystoreVault, KeystoreVaultError
+from app.models import AppProject, BuildJob
+from app.security import require_api_token
+from app.settings import settings
+
+router = APIRouter(prefix="/api/apps", tags=["client exports"], dependencies=[Depends(require_api_token)])
+
+EXPORT_OPTIONS = {
+    "source_code", "build_artifacts", "signing_keystore", "signing_credentials",
+    "public_certificate", "project_documentation", "visual_assets", "build_inventory",
+}
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".gif", ".avif"}
+
+
+class ExportRequest(BaseModel):
+    assets: list[Literal[
+        "source_code", "build_artifacts", "signing_keystore", "signing_credentials",
+        "public_certificate", "project_documentation", "visual_assets", "build_inventory"
+    ]] = Field(default_factory=list)
+    passphrase: str = Field(min_length=12, max_length=256)
+    complete_package: bool = False
+
+
+def _safe_name(value: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", value).strip(".-")
+    return (cleaned or "android-app")[:80]
+
+
+def _add_bytes(archive: pyzipper.AESZipFile, name: str, data: bytes) -> None:
+    archive.writestr(name, data)
+
+
+def _certificate_info(keytool: str, keystore: Path, bundle: dict) -> tuple[bytes, str]:
+    env = os.environ.copy()
+    env["AAF_EXPORT_STOREPASS"] = bundle["store_password"]
+    common = [
+        keytool, "-keystore", str(keystore), "-storepass:env", "AAF_EXPORT_STOREPASS",
+        "-alias", bundle["key_alias"],
+    ]
+    details = subprocess.run(
+        [*common[:1], "-list", "-v", *common[1:]],
+        env=env, capture_output=True, text=True, timeout=60, check=False,
+    )
+    if details.returncode != 0:
+        raise ValueError("Unable to inspect the stored signing certificate")
+    pem = subprocess.run(
+        [*common[:1], "-exportcert", "-rfc", *common[1:]],
+        env=env, capture_output=True, text=True, timeout=60, check=False,
+    )
+    if pem.returncode != 0 or "BEGIN CERTIFICATE" not in pem.stdout:
+        raise ValueError("Unable to export the public signing certificate")
+    return pem.stdout.encode("ascii"), details.stdout + details.stderr
+
+
+def _sanitized_source_archive(source_zip: bytes) -> tuple[bytes, list[str]]:
+    """Repackage source while excluding common local secrets and generated build output."""
+    import io
+    blocked_dirs = {".git", ".gradle", ".idea", "__pycache__", "node_modules", "build"}
+    blocked_names = {"local.properties", "id_rsa", "id_ed25519", "credentials.json"}
+    blocked_suffixes = {".jks", ".keystore", ".p12", ".pfx", ".pem", ".key"}
+    output = io.BytesIO()
+    excluded = []
+    total = 0
+    with zipfile.ZipFile(io.BytesIO(source_zip)) as source, zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as target:
+        for item in source.infolist():
+            if item.is_dir():
+                continue
+            path = PurePosixPath(item.filename)
+            parts = [part.lower() for part in path.parts]
+            name = path.name.lower()
+            mode = (item.external_attr >> 16) & 0o170000
+            if (any(part in blocked_dirs for part in parts) or name in blocked_names
+                    or name == ".env" or name.startswith((".env.", "service-account"))
+                    or path.suffix.lower() in blocked_suffixes
+                    or mode == 0o120000):
+                excluded.append(item.filename)
+                continue
+            total += item.file_size
+            if total > 1024 * 1024 * 1024:
+                raise ValueError("Source repository expands beyond the 1 GB handover limit")
+            target.writestr(item.filename, source.read(item))
+    return output.getvalue(), excluded
+
+
+def _source_facts(source_zip: bytes) -> dict:
+    facts = {"technologies": [], "build_files": [], "image_assets": [], "permissions": [], "dependencies": []}
+    try:
+        with zipfile.ZipFile(__import__("io").BytesIO(source_zip)) as source:
+            files = [i for i in source.infolist() if not i.is_dir()]
+            names = [i.filename for i in files]
+            lowered = [n.lower() for n in names]
+            if any(n.endswith(".csproj") for n in lowered):
+                facts["technologies"].append(".NET project detected (inspect project file to confirm MAUI)")
+            if any(n.endswith("pubspec.yaml") for n in lowered):
+                facts["technologies"].append("Flutter / Dart")
+            if any(n.endswith("package.json") for n in lowered):
+                facts["technologies"].append("JavaScript / Node.js project")
+            if any(n.endswith(("build.gradle", "build.gradle.kts")) for n in lowered):
+                facts["technologies"].append("Android Gradle project")
+            if any(n.endswith("settings.gradle.kts") for n in lowered):
+                facts["technologies"].append("Gradle Kotlin DSL")
+            if any(n.endswith("settings.gradle") for n in lowered):
+                facts["technologies"].append("Gradle Groovy DSL")
+            facts["build_files"] = [n for n in names if n.lower().endswith((
+                ".csproj", "pubspec.yaml", "package.json", "build.gradle", "build.gradle.kts",
+                "settings.gradle", "settings.gradle.kts", "gradle.properties", "pom.xml"
+            ))][:200]
+            facts["image_assets"] = [
+                n for n in names if PurePosixPath(n).suffix.lower() in IMAGE_SUFFIXES
+            ][:1000]
+            for item in files:
+                low = item.filename.lower()
+                if low.endswith("androidmanifest.xml"):
+                    try:
+                        root = ElementTree.fromstring(source.read(item))
+                        for node in root:
+                            if node.tag.endswith("uses-permission"):
+                                permission = node.attrib.get("{http://schemas.android.com/apk/res/android}name")
+                                if permission:
+                                    facts["permissions"].append(permission)
+                    except ElementTree.ParseError:
+                        continue
+                if low.endswith(("build.gradle", "build.gradle.kts", "pubspec.yaml", "package.json", ".csproj")):
+                    snippet = source.read(item).decode("utf-8", "replace")[:12000]
+                    for line in snippet.splitlines():
+                        stripped = line.strip()
+                        if any(marker in stripped.lower() for marker in (
+                            "implementation(", "api(", "implementation ", "packageReference",
+                            "dependencies:", "flutter:", "react-native"
+                        )):
+                            facts["dependencies"].append(f"{item.filename}: {stripped[:240]}")
+    except zipfile.BadZipFile:
+        raise ValueError("GitHub returned an invalid source archive")
+    facts["technologies"] = list(dict.fromkeys(facts["technologies"]))
+    facts["permissions"] = sorted(set(facts["permissions"]))
+    facts["dependencies"] = facts["dependencies"][:300]
+    return facts
+
+
+def _handover_document(project: AppProject, bundle: dict, cert_details: str | None,
+                       facts: dict | None, jobs: list[BuildJob]) -> str:
+    lines = [
+        f"# Client Application Handover — {project.name}", "",
+        f"- Application: **{project.name}**",
+        f"- Package ID: `{project.package_id}`",
+        f"- Internal project ID: `{project.id}`",
+        f"- Description: {project.description or 'Not provided'}",
+        f"- Source repository: {project.source_repository or 'Not configured'}",
+        f"- Default branch: {project.github_default_branch or 'Not recorded'}",
+        f"- Export generated (UTC): {datetime.now(timezone.utc).isoformat()}",
+        "", "## Technology and build configuration", "",
+    ]
+    if facts:
+        lines += [
+            f"- Detected technologies: {', '.join(facts['technologies']) or 'Not conclusively detected'}",
+            "- Detection is based on repository files; verify the project files for the authoritative stack.",
+            "", "### Build and dependency files",
+            *[f"- `{x}`" for x in facts["build_files"]],
+            "", "### Detected dependency declarations",
+            *([f"- {x}" for x in facts["dependencies"]] or ["- No dependency declarations detected."]),
+            "", "### Android permissions",
+            *([f"- `{x}`" for x in facts["permissions"]] or ["- No AndroidManifest permissions detected."]),
+            "", "### Image assets (icons, screenshots and other artwork)",
+            *([f"- `{x}`" for x in facts["image_assets"]] or ["- No image assets detected in the repository."]),
+        ]
+    else:
+        lines.append("- Source inventory was not selected for this export.")
+    lines += [
+        "", "## Signing identity", "",
+        "- Keystore format: " + str(bundle.get("store_type", "Unknown")),
+        "- Key alias: `" + str(bundle.get("key_alias", "Unknown")) + "`",
+        "- Key algorithm/size and validity: see `signing/certificate-details.txt`.",
+        "- Public certificate: included only when selected.",
+        "- The keystore is the existing per-project signing identity; export does not regenerate or rotate it.",
+        "- Store and key passwords are included in the encrypted archive only when the signing credentials option is selected.",
+        "", "## Build history", "",
+    ]
+    if jobs:
+        lines += [
+            f"- {j.build_type.upper()} | {j.status} | job `{j.id}` | revision `{j.source_revision or 'not recorded'}`"
+            for j in jobs
+        ]
+    else:
+        lines.append("- No build jobs recorded.")
+    lines += [
+        "", "## Publishing and ownership notes", "",
+        "- The client should publish using its own authorized Google Play Console account.",
+        "- This export does not create, verify or modify a Play Console account.",
+        "- For new releases, preserve the same upload key unless an intentional, documented key reset/rotation is performed through the appropriate platform process.",
+        "- Google Play App Signing may use a Google-managed app-signing key distinct from this upload key.",
+        "", "## Security", "",
+        "- This archive is AES-256 encrypted. Keep the archive passphrase separate from the archive.",
+        "- The archive may contain a private signing key and signing passwords. Transfer it through a trusted channel and store it securely.",
+        "- Do not upload the keystore, passwords, API tokens or private credentials to a public repository.",
+        "- Source image files are copied from the repository; verify which assets are final app icons and which are screenshots before publishing.",
+        "", "## Scope and verification", "",
+        "- This document records information detected or stored by Android App Factory at export time.",
+        "- Missing client legal/contact information is not invented; add verified client details to the project records before client handover.",
+        "- Dependency and permission inventories are technical inventories, not a guarantee of Google Play policy compliance.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+@router.post("/{app_id}/export")
+def export_client_package(app_id: str, payload: ExportRequest, db: Session = Depends(get_db)) -> FileResponse:
+    project = db.get(AppProject, app_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="App not found")
+    selected = set(EXPORT_OPTIONS if payload.complete_package else payload.assets)
+    if "signing_credentials" in selected:
+        selected.add("signing_keystore")
+    if not selected:
+        raise HTTPException(status_code=422, detail="Select at least one export category")
+    if ("source_code" in selected or "visual_assets" in selected) and not project.source_repository:
+        raise HTTPException(status_code=409, detail="This app has no source repository")
+    if ({"signing_keystore", "signing_credentials", "public_certificate", "project_documentation"} & selected) and not settings.keystore_master_key_b64:
+        raise HTTPException(status_code=503, detail="Keystore vault is not configured")
+    root = Path(settings.artifact_root).resolve()
+    export_dir = root / "exports"
+    export_dir.mkdir(parents=True, exist_ok=True)
+    output_path = export_dir / f"{_safe_name(project.package_id)}-{uuid4().hex[:10]}-handover.zip"
+    github = None
+    try:
+        bundle = None
+        if {"signing_keystore", "signing_credentials", "public_certificate", "project_documentation"} & selected:
+            vault = KeystoreVault(settings.keystore_vault_root, settings.keystore_master_key_b64)
+            raw_bundle = json.loads(vault.retrieve(project.id))
+            if not isinstance(raw_bundle, dict) or "keystore_b64" not in raw_bundle:
+                raise ValueError("Stored signing bundle is invalid")
+            bundle = raw_bundle
+
+        source_zip = None
+        if project.source_repository and ({"source_code", "visual_assets", "project_documentation"} & selected):
+            full_name = repository_name(project.source_repository)
+            github = GitHubActions()
+            source_zip = github.download_source_archive(full_name, project.github_default_branch or "main")
+
+        facts = _source_facts(source_zip) if source_zip else None
+        safe_source_zip, excluded_source_files = _sanitized_source_archive(source_zip) if source_zip and "source_code" in selected else (None, [])
+        jobs = list(db.scalars(select(BuildJob).where(BuildJob.app_id == app_id).order_by(BuildJob.created_at.desc())).all())
+        cert_details = None
+        pem = None
+        if bundle and ({"public_certificate", "project_documentation"} & selected):
+            with tempfile.TemporaryDirectory(prefix="aaf-export-") as work:
+                temp_keystore = Path(work) / "client-upload-key.jks"
+                temp_keystore.write_bytes(base64.b64decode(bundle["keystore_b64"], validate=True))
+                pem, cert_details = _certificate_info(settings.keytool_executable, temp_keystore, bundle)
+
+        with pyzipper.AESZipFile(
+            output_path, "w", compression=pyzipper.ZIP_DEFLATED, encryption=pyzipper.WZ_AES
+        ) as archive:
+            archive.setpassword(payload.passphrase.encode("utf-8"))
+            archive.setencryption(pyzipper.WZ_AES, nbits=256)
+            manifest = {
+                "application": project.name, "package_id": project.package_id, "app_id": project.id,
+                "selected_assets": sorted(selected), "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+                "archive_encryption": "WinZip AES-256", "source_repository": project.source_repository,
+            }
+            _add_bytes(archive, "EXPORT-MANIFEST.json", json.dumps(manifest, indent=2).encode())
+            if source_zip and "source_code" in selected:
+                _add_bytes(archive, "source-code/repository-source.zip", safe_source_zip)
+                _add_bytes(archive, "source-code/EXCLUDED-FILES-SECURITY-NOTE.txt", ("Sensitive/local files omitted from this handover:\n" + ("\n".join(excluded_source_files) if excluded_source_files else "None detected.") + "\n").encode())
+            if source_zip and "visual_assets" in selected:
+                import io
+                with zipfile.ZipFile(io.BytesIO(source_zip)) as source:
+                    for item in source.infolist():
+                        if item.is_dir() or PurePosixPath(item.filename).suffix.lower() not in IMAGE_SUFFIXES:
+                            continue
+                        normalized = PurePosixPath(item.filename)
+                        if ".." in normalized.parts:
+                            continue
+                        _add_bytes(archive, "visual-assets/" + "/".join(normalized.parts[1:]), source.read(item))
+            if "build_artifacts" in selected:
+                artifact_root = Path(settings.artifact_root).resolve()
+                for job in jobs:
+                    if job.status != "succeeded" or not job.artifact_path:
+                        continue
+                    path = Path(job.artifact_path).resolve()
+                    if path.is_relative_to(artifact_root) and path.is_file() and path.suffix.lower() in {".apk", ".aab"}:
+                        _add_bytes(archive, f"build-artifacts/{job.build_type}/{job.id}{path.suffix.lower()}", path.read_bytes())
+            if bundle and "signing_keystore" in selected:
+                _add_bytes(archive, "signing/client-upload-key.jks", base64.b64decode(bundle["keystore_b64"], validate=True))
+            if bundle and "signing_credentials" in selected:
+                credentials = (
+                    "ANDROID APP FACTORY — SIGNING CREDENTIALS\n"
+                    "Keep this file confidential. It contains private signing credentials.\n\n"
+                    f"Keystore file: signing/client-upload-key.jks\n"
+                    f"Store type: {bundle.get('store_type', 'JKS')}\n"
+                    f"Key alias: {bundle.get('key_alias', '')}\n"
+                    f"Keystore password: {bundle['store_password']}\n"
+                    f"Key password: {bundle['key_password']}\n"
+                )
+                _add_bytes(archive, "signing/PRIVATE-SIGNING-CREDENTIALS.txt", credentials.encode())
+            if pem and "public_certificate" in selected:
+                _add_bytes(archive, "signing/upload-certificate.pem", pem)
+            if cert_details and "project_documentation" in selected:
+                _add_bytes(archive, "signing/certificate-details.txt", cert_details.encode())
+            if "project_documentation" in selected:
+                document = _handover_document(project, bundle or {}, cert_details, facts, jobs)
+                _add_bytes(archive, "documentation/CLIENT-HANDOVER.md", document.encode())
+                _add_bytes(archive, "documentation/TECHNICAL-INVENTORY.json", json.dumps(facts or {}, indent=2).encode())
+                _add_bytes(archive, "documentation/BUILD-HISTORY.json", json.dumps([
+                    {"job_id": j.id, "type": j.build_type, "status": j.status, "revision": j.source_revision,
+                     "created_at": j.created_at.isoformat() if j.created_at else None,
+                     "finished_at": j.finished_at.isoformat() if j.finished_at else None}
+                    for j in jobs
+                ], indent=2).encode())
+            if "build_inventory" in selected:
+                checksums = []
+                for job in jobs:
+                    if job.status == "succeeded" and job.artifact_path and Path(job.artifact_path).resolve().is_relative_to(Path(settings.artifact_root).resolve()) and Path(job.artifact_path).is_file():
+                        file_path = Path(job.artifact_path)
+                        checksums.append({"job_id": job.id, "file": file_path.name,
+                                          "sha256": hashlib.sha256(file_path.read_bytes()).hexdigest()})
+                _add_bytes(archive, "documentation/ARTIFACT-CHECKSUMS.json", json.dumps(checksums, indent=2).encode())
+    except (GitHubIntegrationError, KeystoreVaultError, OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        output_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=502, detail=f"Client export could not be created: {str(exc)[:240]}") from exc
+    finally:
+        if github:
+            github.close()
+    filename = f"{_safe_name(project.package_id)}-client-handover.zip"
+    return FileResponse(
+        output_path, media_type="application/zip", filename=filename,
+        background=BackgroundTask(lambda: output_path.unlink(missing_ok=True)),
+    )

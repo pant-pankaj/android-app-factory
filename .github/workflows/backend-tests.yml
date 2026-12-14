@@ -32,4 +32,4 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
       - name: Lint backend
-        run: python -m ruff check app/github_actions.py app/routers/apps.py app/routers/jobs.py app/models.py app/schemas.py app/main.py tests/test_api.py tests/test_github_actions.py tests/test_settings.py --ignore B008,UP017,I001
+        run: python -m ruff check app/github_actions.py app/routers/apps.py app/routers/jobs.py app/routers/exports.py app/models.py app/schemas.py app/main.py tests/test_api.py tests/test_github_actions.py tests/test_settings.py tests/test_exports.py --ignore B008,UP017,I001

@@ -164,6 +164,20 @@ class GitHubActions:
         self.provision_secrets(full_name, signing)
         return branch, self.head_sha(full_name, branch)
 
+    def download_source_archive(self, full_name: str, branch: str) -> bytes:
+        """Download a repository snapshot through the authenticated GitHub API."""
+        try:
+            response = self.client.get(f"/repos/{full_name}/zipball/{branch}")
+        except httpx.HTTPError as exc:
+            raise GitHubIntegrationError(f"GitHub source download failed: {type(exc).__name__}") from exc
+        if response.status_code >= 400:
+            raise GitHubIntegrationError(f"GitHub source download failed (HTTP {response.status_code})")
+        if not response.content or len(response.content) > 250 * 1024 * 1024:
+            raise GitHubIntegrationError("GitHub source archive is empty or exceeds the 250 MB export limit")
+        if not response.content.startswith(b"PK"):
+            raise GitHubIntegrationError("GitHub did not return a valid source ZIP archive")
+        return response.content
+
     def dispatch(self, full_name: str, branch: str, build_type: str) -> tuple[str, str]:
         workflow = "android-build.yml"
         self._request(
