@@ -102,7 +102,7 @@ def upload_asset(app_id: str, payload: AssetUpload, db: Session = Depends(get_db
         raise HTTPException(status_code=422, detail="Asset content is not valid base64") from exc
     if not content or len(content) > MAX_ASSET_BYTES:
         raise HTTPException(status_code=413, detail="Each image must be between 1 byte and 15 MB")
-    signatures = {"image/png": b"\\x89PNG\\r\\n\\x1a\\n", "image/jpeg": b"\\xff\\xd8\\xff", "image/webp": b"RIFF"}
+    signatures = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff", "image/webp": b"RIFF"}
     if not content.startswith(signatures[payload.mime_type]) or (payload.mime_type == "image/webp" and content[8:12] != b"WEBP"):
         raise HTTPException(status_code=415, detail="Image content does not match its declared PNG, JPEG or WebP type")
     safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(payload.filename).name).strip(".-")[:100] or "asset"
