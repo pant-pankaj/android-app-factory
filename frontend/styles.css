@@ -65,3 +65,18 @@ footer{font-size:12px;margin-top:26px;flex-wrap:wrap}
 .pagination .button{min-width:104px}.pagination .button:disabled{opacity:.35}
 @media(max-width:760px){.app-toolbar{grid-template-columns:1fr 1fr}.app-toolbar input{grid-column:1/-1}.list-tools{align-items:flex-start;flex-direction:column}.workspace-actions{align-items:flex-end;flex-direction:column;gap:6px}}
 @media(max-width:480px){.app-details>summary{align-items:flex-start}.app-summary-meta{align-items:flex-end;flex-direction:column;gap:5px}.expand-hint{font-size:10px}.pagination .button{flex:1}}
+
+
+/* Loading and feedback states */
+.spinner,.inline-spinner{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;animation:factory-spin .7s linear infinite}
+.inline-spinner{width:16px;height:16px;margin-right:8px;color:#8bb7ff}
+.is-loading{cursor:progress}
+.skeleton-card{display:grid;gap:12px;padding:16px;border:1px solid #2a3a50;border-radius:13px;background:#0e1929;overflow:hidden}
+.skeleton-line{display:block;height:11px;width:72%;border-radius:8px;background:linear-gradient(90deg,#1b2a3d 25%,#2a3c53 45%,#1b2a3d 65%);background-size:220% 100%;animation:factory-shimmer 1.35s ease-in-out infinite}
+.skeleton-line.skeleton-title{height:17px;width:42%}
+.skeleton-line.skeleton-short{width:26%}
+.jobs-area{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:24px;margin-top:12px}
+button[aria-busy="true"]{cursor:progress}
+@keyframes factory-spin{to{transform:rotate(360deg)}}
+@keyframes factory-shimmer{to{background-position:-220% 0}}
+@media(prefers-reduced-motion:reduce){.spinner,.inline-spinner,.skeleton-line{animation:none}.skeleton-line{opacity:.65}}
