@@ -335,13 +335,15 @@
       body.append(actions);
       const jobArea = make("div", "jobs-area");
       jobArea.dataset.appId = app.id;
-      body.append(jobArea, createPublishingPanel(app), createExportPanel(app));
+      body.append(jobArea);
       details.append(body);
       details.addEventListener("toggle", () => {
         if (details.open) {
           state.expanded.add(app.id);
           const target = details.querySelector(".jobs-area");
           if (target) loadJobs(app, target);
+          if (!details.querySelector(".publishing-panel")) body.append(createPublishingPanel(app));
+          if (!details.querySelector(".export-panel")) body.append(createExportPanel(app));
         } else state.expanded.delete(app.id);
         const hint = details.querySelector(".expand-hint");
         if (hint) hint.textContent = details.open ? "Hide details" : "View details";
