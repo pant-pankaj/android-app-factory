@@ -169,16 +169,20 @@
 
   $("createAppForm").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const payload = Object.fromEntries(form.entries());
     for (const key of ["description", "source_repository"]) if (!payload[key]) delete payload[key];
     try {
       await api("/apps", { method: "POST", body: JSON.stringify(payload) });
-      event.currentTarget.reset();
+      formElement.reset();
       message("createMessage", "App created. Private GitHub repository and signing credentials are configured.", true);
       await loadApps();
     } catch (error) {
       message("createMessage", error.message);
+      if (error.message.includes("Failed to fetch")) {
+        message("createMessage", "The request outcome is unknown. Refresh Your apps before trying again to avoid creating a duplicate.");
+      }
     }
   });
 
