@@ -188,14 +188,30 @@ class GitHubActions:
         sha = self.head_sha(full_name, branch)
         return sha, f"https://github.com/{full_name}/actions/workflows/{workflow}"
 
-    def latest_run(self, full_name: str, branch: str, sha: str) -> dict[str, Any] | None:
+    def latest_run(self, full_name: str, branch: str, sha: str, build_type: str) -> dict[str, Any] | None:
+        """Find the run for this commit whose executed build step matches the requested artifact."""
         result = self._request(
             "GET",
             f"/repos/{full_name}/actions/workflows/android-build.yml/runs",
             params={"branch": branch, "event": "workflow_dispatch", "per_page": 20},
         )
-        matches = [run for run in result.get("workflow_runs", []) if run.get("head_sha") == sha]
-        return matches[0] if matches else None
+        expected_step = "Build APK" if build_type == "apk" else "Build AAB"
+        skipped_step = "Build AAB" if build_type == "apk" else "Build APK"
+        matches = [
+            run for run in result.get("workflow_runs", [])
+            if run.get("head_sha") == sha
+        ]
+        for run in matches:
+            jobs_result = self._request(
+                "GET",
+                f"/repos/{full_name}/actions/runs/{run['id']}/jobs",
+                params={"per_page": 100},
+            )
+            for job in jobs_result.get("jobs", []):
+                steps = {step.get("name"): step.get("conclusion") for step in job.get("steps", [])}
+                if expected_step in steps and steps[expected_step] != "skipped" and steps.get(skipped_step) == "skipped":
+                    return run
+        return None
 
     def run(self, full_name: str, run_id: int) -> dict[str, Any]:
         return self._request("GET", f"/repos/{full_name}/actions/runs/{run_id}")
