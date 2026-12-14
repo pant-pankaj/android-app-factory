@@ -267,7 +267,7 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
             bundle = raw_bundle
 
         source_zip = None
-        if "source_code" in selected or "visual_assets" in selected:
+        if project.source_repository and ({"source_code", "visual_assets", "project_documentation"} & selected):
             full_name = repository_name(project.source_repository)
             github = GitHubActions()
             source_zip = github.download_source_archive(full_name, project.github_default_branch or "main")
