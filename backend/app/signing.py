@@ -27,10 +27,12 @@ def ensure_signing_identity(
     work_root: Path,
 ) -> tuple[Path, dict[str, str]]:
     """Provision an identity if absent, then materialize its keystore in a job workspace."""
-    try:
-        bundle = json.loads(vault.retrieve(app_id))
-    except KeystoreVaultError:
-        bundle = None
+    bundle = None
+    if vault.contains(app_id):
+        try:
+            bundle = json.loads(vault.retrieve(app_id))
+        except (KeystoreVaultError, json.JSONDecodeError) as exc:
+            raise SigningError("Existing signing identity is unreadable; refusing to replace it") from exc
 
     if not isinstance(bundle, dict) or "keystore_b64" not in bundle:
         store_password = _secret()
