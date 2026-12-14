@@ -37,6 +37,105 @@
     return node;
   }
 
+  const exportOptions = [
+    ["source_code", "Complete source repository", true],
+    ["build_artifacts", "Successful APK / AAB builds", true],
+    ["project_documentation", "Handover document, technology and certificate details", true],
+    ["visual_assets", "App icons, screenshots and image assets", true],
+    ["build_inventory", "Build history and SHA-256 checksums", true],
+    ["signing_keystore", "Private JKS keystore", false],
+    ["signing_credentials", "Keystore and key passwords (sensitive)", false],
+    ["public_certificate", "Public PEM certificate", false]
+  ];
+
+  function createExportPanel(app) {
+    const panel = make("section", "export-panel");
+    panel.append(make("h3", "", "Client handover export"));
+    panel.append(make("p", "hint", "Choose individual assets or export everything. The ZIP is AES-256 encrypted. The archive passphrase is not stored by the Factory."));
+    const options = make("div", "export-options");
+    for (const [key, label, checked] of exportOptions) {
+      const wrapper = make("label", "export-option");
+      const checkbox = make("input");
+      checkbox.type = "checkbox";
+      checkbox.name = "exportAsset";
+      checkbox.value = key;
+      checkbox.checked = checked;
+      wrapper.append(checkbox, make("span", "", label));
+      options.append(wrapper);
+    }
+    panel.append(options);
+    const actions = make("div", "app-actions");
+    const selectedButton = make("button", "button button-quiet", "Download selected assets");
+    const completeButton = make("button", "button button-primary", "Complete client package");
+    selectedButton.type = completeButton.type = "button";
+    selectedButton.addEventListener("click", () => {
+      const assets = [...options.querySelectorAll('input[name="exportAsset"]:checked')].map(node => node.value);
+      exportClientPackage(app, assets, false, selectedButton);
+    });
+    completeButton.addEventListener("click", () => exportClientPackage(app, [], true, completeButton));
+    actions.append(selectedButton, completeButton);
+    panel.append(actions);
+    const status = make("p", "message", "");
+    status.setAttribute("role", "status");
+    panel.append(status);
+    return panel;
+  }
+
+  async function exportClientPackage(app, assets, completePackage, button) {
+    if (!completePackage && !assets.length) {
+      message("createMessage", "Select at least one export item.");
+      return;
+    }
+    const passphrase = window.prompt("Create an archive passphrase (minimum 12 characters). Keep it separate from the downloaded ZIP:");
+    if (!passphrase) return;
+    if (passphrase.length < 12) {
+      message("createMessage", "The archive passphrase must be at least 12 characters.");
+      return;
+    }
+    const confirmation = window.prompt("Re-enter the archive passphrase to confirm:");
+    if (confirmation !== passphrase) {
+      message("createMessage", "Passphrases did not match. No export was created.");
+      return;
+    }
+    const originalText = button.textContent;
+    button.disabled = true;
+    button.textContent = "Preparing encrypted package…";
+    const panel = button.closest(".export-panel");
+    const status = panel.querySelector(".message");
+    status.textContent = "Generating the client-specific export. Large source repositories may take a moment.";
+    status.classList.remove("success");
+    try {
+      const response = await fetch(`/api/apps/${encodeURIComponent(app.id)}/export`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${state.token}`
+        },
+        body: JSON.stringify({ assets, complete_package: completePackage, passphrase })
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail || `Export failed (${response.status})`);
+      }
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = `${app.package_id}-client-handover.zip`;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+      status.textContent = "Encrypted client package downloaded. Store the archive passphrase separately; it cannot be recovered by the Factory.";
+      status.classList.add("success");
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = originalText;
+    }
+  }
+
   function renderApps() {
     const root = $("appsList");
     root.replaceChildren();
@@ -133,7 +232,7 @@
         body: JSON.stringify({ build_type: buildType })
       });
       const target = document.querySelector(`.jobs-area[data-app-id="${CSS.escape(appId)}"]`);
-      if (target) loadJobs(appId, target);
+      if (target) loadJobs(state.apps.find(item => item.id === appId) || { id: appId }, target);
       message("createMessage", `${buildType.toUpperCase()} build dispatched to GitHub Actions (${job.id.slice(0, 8)}). Refresh the workspace to update its status.`, true);
     } catch (error) {
       message("createMessage", error.message);
