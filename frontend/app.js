@@ -1,7 +1,7 @@
 (() => {
   const tokenKey = "androidFactoryApiToken";
   const $ = (id) => document.getElementById(id);
-  const state = { token: sessionStorage.getItem(tokenKey) || "", apps: [] };
+  const state = { token: sessionStorage.getItem(tokenKey) || "", apps: [], page: 1, pageSize: 10, search: "", sort: "newest", expanded: new Set() };
 
   function setConnection(online, label) {
     $("connectionDot").classList.toggle("online", online);
@@ -280,29 +280,51 @@
   function renderApps() {
     const root = $("appsList");
     root.replaceChildren();
-    if (!state.apps.length) {
-      root.append(make("p", "empty", "No apps registered yet. Create your first app to get started."));
-      return;
-    }
-    for (const app of state.apps) {
+    const query = state.search.trim().toLowerCase();
+    let filtered = state.apps.filter(app =>
+      !query || [app.name, app.package_id, app.description, app.source_repository]
+        .some(value => String(value || "").toLowerCase().includes(query))
+    );
+    filtered.sort((a, b) => state.sort === "name" ? a.name.localeCompare(b.name)
+      : state.sort === "oldest" ? new Date(a.created_at) - new Date(b.created_at)
+      : new Date(b.created_at) - new Date(a.created_at));
+    const total = filtered.length;
+    const pages = Math.max(1, Math.ceil(total / state.pageSize));
+    state.page = Math.min(state.page, pages);
+    const offset = (state.page - 1) * state.pageSize;
+    const visible = filtered.slice(offset, offset + state.pageSize);
+    $("appsCount").textContent = total === state.apps.length ? `${total} application${total === 1 ? "" : "s"}` : `${total} of ${state.apps.length} applications`;
+    $("pageInfo").textContent = total ? `Showing ${offset + 1}–${Math.min(offset + visible.length, total)} of ${total} · Page ${state.page} of ${pages}` : "No matching applications";
+    $("prevPage").disabled = state.page <= 1;
+    $("nextPage").disabled = state.page >= pages;
+    $("expandAllButton").disabled = visible.length === 0;
+    $("collapseAllButton").disabled = visible.length === 0;
+    if (!state.apps.length) { root.append(make("p", "empty", "No apps registered yet. Create your first app to get started.")); return; }
+    if (!visible.length) { root.append(make("p", "empty", "No applications match your search. Try another app name or package ID.")); return; }
+    for (const app of visible) {
       const card = make("article", "app-card");
-      const top = make("div", "app-card-top");
-      const identity = make("div");
-      identity.append(make("div", "app-name", app.name), make("div", "package", app.package_id));
+      const details = make("details", "app-details");
+      details.open = state.expanded.has(app.id);
+      const summary = make("summary", "app-summary");
+      const summaryIdentity = make("div", "app-summary-identity");
+      summaryIdentity.append(make("div", "app-name", app.name), make("div", "package", app.package_id));
+      const summaryMeta = make("div", "app-summary-meta");
+      summaryMeta.append(make("span", "status", "Registered"), make("span", "expand-hint", details.open ? "Hide details" : "View details"));
+      summary.append(summaryIdentity, summaryMeta);
+      details.append(summary);
+      const body = make("div", "app-details-body");
       const identityPanel = make("div", "identity-profile");
       identityPanel.append(make("h4", "", "Application & signing identity"));
       identityPanel.append(make("p", "package", `System ID: ${app.id}`));
       identityPanel.append(make("p", "package", `Certificate owner: ${app.certificate_common_name || "Not recorded"} · ${app.certificate_organization || ""}`));
       identityPanel.append(make("p", "package", `Department: ${app.certificate_organizational_unit || "Not recorded"}`));
-      identityPanel.append(make("p", "package", `Location: ${[app.certificate_city, app.certificate_state, app.certificate_country].filter(Boolean).join(", ")}`));
+      identityPanel.append(make("p", "package", `Location: ${[app.certificate_city, app.certificate_state, app.certificate_country].filter(Boolean).join(", ") || "Not recorded"}`));
       identityPanel.append(make("p", "package", `Key alias: ${app.signing_key_alias || "Pending"} · RSA 3072 · JKS · X.509`));
       identityPanel.append(make("p", "package", `Certificate serial: ${app.certificate_serial_number || "Unavailable"}`));
       identityPanel.append(make("p", "package", `Certificate validity: ${app.certificate_validity_days || 10000} days · Registered: ${app.created_at ? new Date(app.created_at).toLocaleDateString() : "Unknown"}`));
       identityPanel.append(make("p", "package", `SHA-256 fingerprint: ${app.certificate_fingerprint_sha256 || "Unavailable"}`));
-      card.append(identityPanel);
-      top.append(identity, make("span", "status", "Registered"));
-      card.append(top);
-      if (app.description) card.append(make("p", "description", app.description));
+      body.append(identityPanel);
+      if (app.description) body.append(make("p", "description", app.description));
       const actions = make("div", "app-actions");
       const apk = make("button", "button button-quiet", "Queue APK");
       const aab = make("button", "button button-primary", "Queue AAB");
@@ -310,16 +332,44 @@
       apk.addEventListener("click", () => queueBuild(app.id, "apk", apk));
       aab.addEventListener("click", () => queueBuild(app.id, "aab", aab));
       actions.append(apk, aab);
-      card.append(actions);
+      body.append(actions);
       const jobArea = make("div", "jobs-area");
       jobArea.dataset.appId = app.id;
-      card.append(jobArea);
-      card.append(createPublishingPanel(app));
-      card.append(createExportPanel(app));
+      body.append(jobArea, createPublishingPanel(app), createExportPanel(app));
+      details.append(body);
+      details.addEventListener("toggle", () => {
+        if (details.open) {
+          state.expanded.add(app.id);
+          const target = details.querySelector(".jobs-area");
+          if (target) loadJobs(app, target);
+        } else state.expanded.delete(app.id);
+        const hint = details.querySelector(".expand-hint");
+        if (hint) hint.textContent = details.open ? "Hide details" : "View details";
+      });
+      card.append(details);
       root.append(card);
-      loadJobs(app, jobArea);
+      if (details.open) loadJobs(app, jobArea);
     }
   }
+
+  function refreshAppView() { state.page = 1; renderApps(); }
+  $("appSearch").addEventListener("input", event => { state.search = event.target.value; refreshAppView(); });
+  $("appSort").addEventListener("change", event => { state.sort = event.target.value; refreshAppView(); });
+  $("pageSize").addEventListener("change", event => { state.pageSize = Number(event.target.value) || 10; refreshAppView(); });
+  $("prevPage").addEventListener("click", () => { state.page = Math.max(1, state.page - 1); renderApps(); });
+  $("nextPage").addEventListener("click", () => { state.page += 1; renderApps(); });
+  $("expandAllButton").addEventListener("click", () => {
+    const query = state.search.trim().toLowerCase();
+    let matches = state.apps.filter(app => !query || [app.name, app.package_id, app.description, app.source_repository].some(value => String(value || "").toLowerCase().includes(query)));
+    matches.sort((a,b) => state.sort === "name" ? a.name.localeCompare(b.name) : state.sort === "oldest" ? new Date(a.created_at)-new Date(b.created_at) : new Date(b.created_at)-new Date(a.created_at));
+    matches.slice((state.page-1)*state.pageSize, state.page*state.pageSize).forEach(app => state.expanded.add(app.id));
+    renderApps();
+  });
+  $("collapseAllButton").addEventListener("click", () => {
+    const query = state.search.trim().toLowerCase();
+    state.apps.filter(app => !query || [app.name, app.package_id, app.description, app.source_repository].some(value => String(value || "").toLowerCase().includes(query))).forEach(app => state.expanded.delete(app.id));
+    renderApps();
+  });
 
   async function loadApps() {
     state.apps = await api("/apps");
@@ -457,11 +507,9 @@
     setConnection(false, "Not connected");
   }
   window.setInterval(() => {
-    if (state.token && state.apps.length) {
-      for (const app of state.apps) {
-        const target = document.querySelector(`.jobs-area[data-app-id="${CSS.escape(app.id)}"]`);
-        if (target) loadJobs(app, target);
-      }
-    }
+    if (state.token) document.querySelectorAll(".app-details[open] .jobs-area").forEach(target => {
+      const app = state.apps.find(item => item.id === target.dataset.appId);
+      if (app) loadJobs(app, target);
+    });
   }, 15000);
 })();
