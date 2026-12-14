@@ -274,7 +274,7 @@ android {{
     }}
 }}
 """,
-        "app/src/main/AndroidManifest.xml": f"""<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+        "app/src/main/AndroidManifest.xml": """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:label="Android App" android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">
