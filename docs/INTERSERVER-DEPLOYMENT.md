@@ -1,43 +1,58 @@
-# InterServer deployment plan
+# InterServer deployment
 
-The Windows Server 2022 machine is runtime infrastructure only. Do not edit application source code directly on the server; source changes belong in GitHub.
+InterServer Windows Server 2022 is runtime/control-plane infrastructure only. Do not develop or edit source code on this server; all source changes are made in GitHub.
 
 ## Runtime services
 
-- IIS (or another configured reverse proxy) terminates HTTPS and serves the static files in `frontend/`.
-- The reverse proxy forwards `/api/*` to the FastAPI service on loopback.
-- FastAPI backend service.
-- Database service and durable job state.
-- Windows build worker with a pinned JDK, Android SDK and Gradle-compatible toolchain.
-- Protected data directory for encrypted keystores, job workspaces and build artifacts.
+- IIS (or another reverse proxy) terminates HTTPS and serves the static files in frontend/.
+- The reverse proxy forwards /api/* to FastAPI on loopback.
+- FastAPI API service and persistent database.
+- Protected directories for encrypted signing vault data and downloaded APK/AAB artifacts.
+- A JDK installation providing keytool for per-app signing-key generation.
+
+Android SDK and Gradle compilation do not run on InterServer. GitHub Actions hosted runners perform Android builds, release signing, certificate verification, and artifact upload.
+
+## Required protected runtime configuration
+
+Configure these values outside the repository:
+
+- ADMIN_API_TOKEN — dashboard/API bearer token.
+- KEYSTORE_MASTER_KEY_B64 — base64-encoded 32-byte AES-GCM master key.
+- GITHUB_TOKEN — GitHub credential able to create private repositories for the authenticated user, write repository contents, manage Actions secrets, and dispatch workflows.
+- DATABASE_URL — persistent database location.
+- KEYSTORE_VAULT_ROOT — persistent encrypted signing-key directory.
+- ARTIFACT_ROOT — persistent downloaded-artifact directory.
+- KEYTOOL_EXECUTABLE — keytool executable from the installed JDK (or its full path).
+
+Never copy the GitHub token or vault master key into GitHub source, generated app repositories, browser storage, or logs. Back up the encrypted vault and master key separately.
 
 ## Dashboard/API routing
 
-- Publish the contents of `frontend/` as the website root.
-- Proxy `/api/*` to the backend listener (default scaffold: `127.0.0.1:8080`).
-- Preserve the `Authorization` header when proxying API requests.
+- Publish frontend/ as the website root.
+- Proxy /api/* to 127.0.0.1:8080.
+- Preserve the Authorization header.
 - Keep the backend listener private; do not expose port 8080 directly to the internet.
-- The dashboard stores the bearer token in tab-scoped session storage. This initial single-admin-token access model is a bootstrap mechanism, not a substitute for multi-user identity, roles, or a full production security review.
+- The current dashboard uses a single administrator bearer token. Multi-user identity, roles, and per-app ownership are future hardening work.
 
 ## Deployment principles
 
 - Deploy a reviewed Git commit or release from GitHub.
-- Keep machine-specific configuration in environment variables or protected configuration files outside the checkout.
-- Run services under dedicated least-privilege Windows service accounts.
-- Give the API access only to required data directories; give the build worker access only to its workspaces and required signing interface.
-- Bind internal services to loopback/private interfaces; expose only the HTTPS reverse-proxy endpoint.
-- Configure log rotation, disk-space monitoring, build timeouts, worker concurrency and cleanup.
-- Do not assume IIS, SQL Server Express, JDK, Android SDK, or available RAM/disk capacity until verified on the host.
+- Keep machine-specific configuration outside the checkout.
+- Run FastAPI under a dedicated least-privilege Windows service account.
+- Give the API access only to required database, vault and artifact directories.
+- Configure log rotation, disk-space monitoring, API process recovery, artifact retention and cleanup.
+- Keep BUILD_WORKER_ENABLED=false; the legacy Windows Android build worker is deprecated.
 
 ## Go-live checklist
 
 - [ ] HTTPS and DNS configured.
-- [ ] Production-grade authentication and authorization enabled.
-- [ ] Database migrations applied and backups tested.
-- [ ] JDK, Android SDK and Gradle toolchain pinned and verified.
-- [ ] Build worker runs under a restricted account.
-- [ ] Keystore encryption key stored separately and protected.
-- [ ] Per-app keystore creation and restore tested.
-- [ ] APK/AAB signing and signature verification tested.
+- [ ] ADMIN_API_TOKEN and GITHUB_TOKEN configured outside Git.
+- [ ] KEYSTORE_MASTER_KEY_B64 generated and backed up separately.
+- [ ] JDK/keytool installed and tested.
+- [ ] Database, vault and artifact directories persistent with restrictive NTFS ACLs.
+- [ ] GitHub token permissions verified using a non-production test repository.
+- [ ] Create-app flow creates a private repo and provisions encrypted signing secrets.
+- [ ] GitHub Actions APK and AAB builds run successfully.
+- [ ] Certificate fingerprint matches the per-app upload key.
 - [ ] Authenticated artifact downloads tested.
-- [ ] Monitoring, log rotation and disk cleanup configured.
+- [ ] Backup restoration, logging, monitoring and disk cleanup configured.
