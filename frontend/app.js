@@ -51,7 +51,7 @@
   function createExportPanel(app) {
     const panel = make("section", "export-panel");
     panel.append(make("h3", "", "Client handover export"));
-    panel.append(make("p", "hint", "Choose individual assets or export everything. The ZIP is AES-256 encrypted. The archive passphrase is not stored by the Factory."));
+    panel.append(make("p", "hint", "Choose individual assets or export everything. Standard ZIP is not password-protected. Visual assets include repository images and Android XML launcher-icon resources; real Play Store screenshots must be added to the app repository."));
     const options = make("div", "export-options");
     for (const [key, label, checked] of exportOptions) {
       const wrapper = make("label", "export-option");
