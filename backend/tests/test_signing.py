@@ -1,0 +1,44 @@
+import base64
+import json
+import os
+import shutil
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+
+from app.keystore_vault import KeystoreVault
+from app.signing import SigningError, ensure_signing_identity
+
+
+def test_signing_identity_is_created_once_and_reused(tmp_path: Path) -> None:
+    keytool = shutil.which("keytool")
+    if not keytool:
+        pytest.skip("JDK keytool is not installed in this test environment")
+    master = base64.b64encode(os.urandom(32)).decode("ascii")
+    vault = KeystoreVault(tmp_path / "vault", master)
+    app_id = str(uuid4())
+
+    key_path, env = ensure_signing_identity(app_id, vault, keytool, tmp_path / "jobs")
+    original = json.loads(vault.retrieve(app_id))
+    assert key_path.is_file()
+    assert env["AAF_SIGNING_STORE_PASSWORD"]
+    assert env["AAF_SIGNING_KEY_PASSWORD"]
+    assert original["key_alias"] == "app-signing"
+
+    key_path_2, env_2 = ensure_signing_identity(app_id, vault, keytool, tmp_path / "jobs-2")
+    reused = json.loads(vault.retrieve(app_id))
+    assert key_path_2.is_file()
+    assert reused == original
+    assert env_2["AAF_SIGNING_STORE_PASSWORD"] == env["AAF_SIGNING_STORE_PASSWORD"]
+
+
+def test_corrupt_existing_signing_identity_is_not_replaced(tmp_path: Path) -> None:
+    master = base64.b64encode(os.urandom(32)).decode("ascii")
+    vault = KeystoreVault(tmp_path / "vault", master)
+    app_id = str(uuid4())
+    vault.store(app_id, b"not a valid signing bundle")
+
+    with pytest.raises(SigningError, match="refusing to replace"):
+        ensure_signing_identity(app_id, vault, "keytool", tmp_path / "jobs")
+    assert vault.retrieve(app_id) == b"not a valid signing bundle"
