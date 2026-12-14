@@ -212,12 +212,14 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
     if project is None:
         raise HTTPException(status_code=404, detail="App not found")
     selected = set(EXPORT_OPTIONS if payload.complete_package else payload.assets)
+    if "signing_credentials" in selected:
+        selected.add("signing_keystore")
     if not selected:
         raise HTTPException(status_code=422, detail="Select at least one export category")
     if "source_code" in selected or "visual_assets" in selected:
         if not project.source_repository:
             raise HTTPException(status_code=409, detail="This app has no source repository")
-    if {"signing_keystore", "signing_credentials", "public_certificate"} & selected:
+    if {"signing_keystore", "signing_credentials", "public_certificate", "project_documentation"} & selected:
         if not settings.keystore_master_key_b64:
             raise HTTPException(status_code=503, detail="Keystore vault is not configured")
     root = Path(settings.artifact_root).resolve()
@@ -314,7 +316,7 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
             if "build_inventory" in selected:
                 checksums = []
                 for job in jobs:
-                    if job.status == "succeeded" and job.artifact_path and Path(job.artifact_path).is_file():
+                    if job.status == "succeeded" and job.artifact_path and Path(job.artifact_path).resolve().is_relative_to(Path(settings.artifact_root).resolve()) and Path(job.artifact_path).is_file():
                         file_path = Path(job.artifact_path)
                         checksums.append({"job_id": job.id, "file": file_path.name,
                                           "sha256": hashlib.sha256(file_path.read_bytes()).hexdigest()})
