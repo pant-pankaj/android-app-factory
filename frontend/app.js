@@ -37,6 +37,30 @@
     return node;
   }
 
+  function setButtonLoading(button, loading, label) {
+    if (!button) return;
+    if (loading) {
+      if (!button.dataset.idleLabel) button.dataset.idleLabel = button.textContent.trim();
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      button.replaceChildren(make("span", "spinner", ""), document.createTextNode(" " + (label || "Working…")));
+    } else {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+      button.textContent = button.dataset.idleLabel || label || "Done";
+    }
+  }
+
+  function showSkeleton(target, count = 2) {
+    target.replaceChildren();
+    for (let i = 0; i < count; i++) {
+      const skeleton = make("div", "skeleton-card");
+      skeleton.setAttribute("aria-hidden", "true");
+      skeleton.append(make("span", "skeleton-line skeleton-title"), make("span", "skeleton-line"), make("span", "skeleton-line skeleton-short"));
+      target.append(skeleton);
+    }
+  }
+
   const exportOptions = [
     ["source_code", "Complete source repository", true],
     ["build_artifacts", "Successful APK / AAB builds", true],
@@ -87,9 +111,7 @@
       message("createMessage", "Select at least one export item.");
       return;
     }
-    const originalText = button.textContent;
-    button.disabled = true;
-    button.textContent = "Preparing ZIP package…";
+    setButtonLoading(button, true, "Preparing ZIP…");
     const panel = button.closest(".export-panel");
     const status = panel.querySelector(".message");
     status.textContent = "Generating the client-specific export. Large source repositories may take a moment.";
@@ -121,8 +143,7 @@
     } catch (error) {
       status.textContent = error.message;
     } finally {
-      button.disabled = false;
-      button.textContent = originalText;
+      setButtonLoading(button, false);
     }
   }
 
@@ -207,7 +228,7 @@
         assetStatus.textContent = "Each image must be 15 MB or smaller.";
         return;
       }
-      send.disabled = true;
+      setButtonLoading(send, true, "Uploading…");
       try {
         const dataUrl = await new Promise((resolve, reject) => {
           const reader = new FileReader();
@@ -234,7 +255,7 @@
       } catch (error) {
         assetStatus.textContent = error.message;
         assetStatus.classList.remove("success");
-      } finally { send.disabled = false; }
+      } finally { setButtonLoading(send, false); }
     });
     upload.append(role, file, send, assetStatus);
     panel.append(upload);
@@ -262,13 +283,13 @@
         const remove = make("button", "button button-quiet", "Remove");
         remove.type = "button";
         remove.addEventListener("click", async () => {
-          remove.disabled = true;
+          setButtonLoading(remove, true, "Removing…");
           try {
             await api(`/apps/${encodeURIComponent(app.id)}/publishing/assets/${encodeURIComponent(asset.id)}`, { method: "DELETE" });
             await loadPublishingAssets(app, target);
           } catch (error) {
             target.append(make("p", "message", error.message));
-            remove.disabled = false;
+            setButtonLoading(remove, false);
           }
         });
         row.append(remove);
@@ -374,16 +395,33 @@
   });
 
   async function loadApps() {
-    state.apps = await api("/apps");
-    renderApps();
-    setConnection(true, "Connected");
+    const root = $("appsList");
+    if (!state.apps.length) showSkeleton(root, 3);
+    $("refreshButton").classList.add("is-loading");
+    $("refreshButton").disabled = true;
+    try {
+      state.apps = await api("/apps");
+      renderApps();
+      setConnection(true, "Connected");
+    } catch (error) {
+      if (!state.apps.length) root.replaceChildren(make("p", "empty", error.message + " Use Retry or Refresh to try again."));
+      throw error;
+    } finally {
+      $("refreshButton").classList.remove("is-loading");
+      $("refreshButton").disabled = false;
+    }
   }
 
   async function loadJobs(app, target) {
     const appId = app.id;
+    if (!target.dataset.loaded) {
+      target.replaceChildren(make("span", "inline-spinner"), make("span", "hint", "Loading build history…"));
+    }
     try {
       const jobs = await api(`/apps/${encodeURIComponent(appId)}/jobs`);
       target.replaceChildren();
+      target.dataset.loaded = "true";
+      if (!jobs.length) target.append(make("p", "hint", "No builds have been queued for this app yet."));
       for (const job of jobs.slice(0, 3)) {
         const line = make("p", "package", `Latest job: ${job.build_type.toUpperCase()} · ${job.status.toUpperCase()} · ${job.id.slice(0, 8)}`);
         target.append(line);
@@ -426,12 +464,15 @@
         }
       }
     } catch (error) {
-      target.textContent = error.message;
+      target.replaceChildren(make("p", "message", error.message), make("button", "button button-quiet", "Retry"));
+      const retry = target.querySelector("button");
+      retry.type = "button";
+      retry.addEventListener("click", () => { delete target.dataset.loaded; loadJobs(app, target); });
     }
   }
 
   async function queueBuild(appId, buildType, button) {
-    button.disabled = true;
+    setButtonLoading(button, true, "Queuing…");
     try {
       const job = await api(`/apps/${encodeURIComponent(appId)}/jobs`, {
         method: "POST",
@@ -443,7 +484,7 @@
     } catch (error) {
       message("createMessage", error.message);
     } finally {
-      button.disabled = false;
+      setButtonLoading(button, false);
     }
   }
 
