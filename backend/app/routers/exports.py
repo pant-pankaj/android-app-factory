@@ -48,7 +48,7 @@ class ExportRequest(BaseModel):
     assets: list[Literal[
         "source_code", "build_artifacts", "signing_keystore", "signing_credentials",
         "public_certificate", "project_documentation", "visual_assets", "build_inventory"
-    ]] = Field(min_length=1)
+    ]] = Field(default_factory=list)
     passphrase: str = Field(min_length=12, max_length=256)
     complete_package: bool = False
 
