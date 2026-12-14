@@ -519,7 +519,9 @@
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
     const payload = Object.fromEntries(form.entries());
+    const submitButton = formElement.querySelector('button[type="submit"]');
     for (const key of ["description", "source_repository"]) if (!payload[key]) delete payload[key];
+    setButtonLoading(submitButton, true, "Creating app & signing identity…");
     try {
       await api("/apps", { method: "POST", body: JSON.stringify(payload) });
       formElement.reset();
@@ -530,6 +532,8 @@
       if (error.message.includes("Failed to fetch")) {
         message("createMessage", "The request outcome is unknown. Refresh Your apps before trying again to avoid creating a duplicate.");
       }
+    } finally {
+      setButtonLoading(submitButton, false);
     }
   });
 
