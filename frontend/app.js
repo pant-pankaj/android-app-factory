@@ -126,7 +126,7 @@
       });
       const target = document.querySelector(`.jobs-area[data-app-id="${CSS.escape(appId)}"]`);
       if (target) loadJobs(appId, target);
-      message("createMessage", `${buildType.toUpperCase()} request saved in queue (${job.id.slice(0, 8)}). A build worker is not connected yet.`, true);
+      message("createMessage", `${buildType.toUpperCase()} request saved (${job.id.slice(0, 8)}). GitHub Actions dispatch is not connected yet; this request has not started a build.`, true);
     } catch (error) {
       message("createMessage", error.message);
     } finally {
