@@ -41,7 +41,6 @@ EXPORT_OPTIONS = {
     "public_certificate", "project_documentation", "visual_assets", "build_inventory",
 }
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".gif", ".avif"}
-SENSITIVE_SUFFIXES = {".jks", ".keystore", ".pem", ".p12", ".pfx"}
 
 
 class ExportRequest(BaseModel):
@@ -226,11 +225,10 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
     export_dir = root / "exports"
     export_dir.mkdir(parents=True, exist_ok=True)
     output_path = export_dir / f"{_safe_name(project.package_id)}-{uuid4().hex[:10]}-handover.zip"
-    temp_keystore: Path | None = None
     github = None
     try:
         bundle = None
-        if {"signing_keystore", "signing_credentials", "public_certificate"} & selected:
+        if {"signing_keystore", "signing_credentials", "public_certificate", "project_documentation"} & selected:
             vault = KeystoreVault(settings.keystore_vault_root, settings.keystore_master_key_b64)
             raw_bundle = json.loads(vault.retrieve(project.id))
             if not isinstance(raw_bundle, dict) or "keystore_b64" not in raw_bundle:
@@ -252,8 +250,6 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
                 temp_keystore = Path(work) / "client-upload-key.jks"
                 temp_keystore.write_bytes(base64.b64decode(bundle["keystore_b64"], validate=True))
                 pem, cert_details = _certificate_info(settings.keytool_executable, temp_keystore, bundle)
-                if "project_documentation" in selected:
-                    (Path(work) / "certificate-details.txt").write_text(cert_details, encoding="utf-8")
 
         with pyzipper.AESZipFile(
             output_path, "w", compression=pyzipper.ZIP_DEFLATED, encryption=pyzipper.WZ_AES
