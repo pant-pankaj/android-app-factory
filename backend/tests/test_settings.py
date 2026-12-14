@@ -15,3 +15,9 @@ def test_worker_configuration_has_safe_defaults() -> None:
     assert config.git_executable == "git"
     assert config.keytool_executable == "keytool"
     assert config.apksigner_executable == "apksigner"
+
+
+def test_github_integration_is_unconfigured_by_default() -> None:
+    config = Settings(_env_file=None)
+    assert config.github_token == ""
+    assert config.github_api_base_url == "https://api.github.com"
