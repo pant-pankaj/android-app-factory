@@ -101,9 +101,8 @@ def _sanitized_source_archive(source_zip: bytes) -> tuple[bytes, list[str]]:
             name = path.name.lower()
             mode = (item.external_attr >> 16) & 0o170000
             if (any(part in blocked_dirs for part in parts) or name in blocked_names
-                    or name == ".env" or name.startswith(".env.")
+                    or name == ".env" or name.startswith((".env.", "service-account"))
                     or path.suffix.lower() in blocked_suffixes
-                    or name.startswith("service-account")
                     or mode == 0o120000):
                 excluded.append(item.filename)
                 continue
@@ -150,20 +149,17 @@ def _source_facts(source_zip: bytes) -> dict:
                                 permission = node.attrib.get("{http://schemas.android.com/apk/res/android}name")
                                 if permission:
                                     facts["permissions"].append(permission)
-                    except Exception:
-                        pass
+                    except ElementTree.ParseError:
+                        continue
                 if low.endswith(("build.gradle", "build.gradle.kts", "pubspec.yaml", "package.json", ".csproj")):
-                    try:
-                        snippet = source.read(item).decode("utf-8", "replace")[:12000]
-                        for line in snippet.splitlines():
-                            stripped = line.strip()
-                            if any(marker in stripped.lower() for marker in (
-                                "implementation(", "api(", "implementation ", "packageReference",
-                                "dependencies:", "flutter:", "react-native"
-                            )):
-                                facts["dependencies"].append(f"{item.filename}: {stripped[:240]}")
-                    except Exception:
-                        pass
+                    snippet = source.read(item).decode("utf-8", "replace")[:12000]
+                    for line in snippet.splitlines():
+                        stripped = line.strip()
+                        if any(marker in stripped.lower() for marker in (
+                            "implementation(", "api(", "implementation ", "packageReference",
+                            "dependencies:", "flutter:", "react-native"
+                        )):
+                            facts["dependencies"].append(f"{item.filename}: {stripped[:240]}")
     except zipfile.BadZipFile:
         raise ValueError("GitHub returned an invalid source archive")
     facts["technologies"] = list(dict.fromkeys(facts["technologies"]))
@@ -246,12 +242,10 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
         selected.add("signing_keystore")
     if not selected:
         raise HTTPException(status_code=422, detail="Select at least one export category")
-    if "source_code" in selected or "visual_assets" in selected:
-        if not project.source_repository:
-            raise HTTPException(status_code=409, detail="This app has no source repository")
-    if {"signing_keystore", "signing_credentials", "public_certificate", "project_documentation"} & selected:
-        if not settings.keystore_master_key_b64:
-            raise HTTPException(status_code=503, detail="Keystore vault is not configured")
+    if ("source_code" in selected or "visual_assets" in selected) and not project.source_repository:
+        raise HTTPException(status_code=409, detail="This app has no source repository")
+    if ({"signing_keystore", "signing_credentials", "public_certificate", "project_documentation"} & selected) and not settings.keystore_master_key_b64:
+        raise HTTPException(status_code=503, detail="Keystore vault is not configured")
     root = Path(settings.artifact_root).resolve()
     export_dir = root / "exports"
     export_dir.mkdir(parents=True, exist_ok=True)
