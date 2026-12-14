@@ -239,4 +239,4 @@ def test_certificate_subject_requires_all_fields_and_iso_country_code(client: Te
         json=app_payload("Country normalization", "com.example.country", certificate_country="in"),
     )
     assert valid.status_code == 201
-    assert valid.json()["certificate_country"] == "US"
+    assert valid.json()["certificate_country"] == "IN"
