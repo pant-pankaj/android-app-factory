@@ -17,6 +17,7 @@ A self-hosted web platform for generating, building, signing, and downloading An
 - Per-app JKS signing identity creation and encrypted server-side custody.
 - GitHub Actions workflow installation and encrypted repository-secret provisioning.
 - APK/AAB workflow dispatch, run-state synchronization, GitHub artifact retrieval and authenticated dashboard downloads.
+- Per-app Google Play listing metadata and publishing-image workspace (icon, feature graphic, phone/tablet screenshots); assets are stored in the InterServer runtime data directory and included in the app-specific handover ZIP.
 - Startup migration for GitHub workflow metadata in existing SQLite databases.
 - Legacy Windows build-worker scaffold retained for reference and disabled.
 
