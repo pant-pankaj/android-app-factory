@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Android App Factory</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">SELF-HOSTED BUILD PLATFORM</p>
+        <h1>Android App Factory</h1>
+        <p class="muted">Manage projects and queue Android release builds.</p>
+      </div>
+      <div class="connection">
+        <span id="connectionDot" class="dot"></span>
+        <span id="connectionText">Not connected</span>
+      </div>
+    </header>
+
+    <section class="panel auth-panel" aria-labelledby="authTitle">
+      <div class="panel-heading">
+        <div><p class="eyebrow">SERVER ACCESS</p><h2 id="authTitle">Connect to your factory</h2></div>
+        <button id="logoutButton" class="button button-quiet" type="button" hidden>Disconnect</button>
+      </div>
+      <form id="authForm" class="auth-form">
+        <label for="apiToken">Factory API token</label>
+        <div class="input-row">
+          <input id="apiToken" type="password" autocomplete="current-password" placeholder="Paste the server API token" required>
+          <button class="button button-primary" type="submit">Connect</button>
+        </div>
+        <p class="hint">The token stays in this browser tab's session storage and is cleared when the tab session ends.</p>
+      </form>
+      <p id="authMessage" class="message" role="status"></p>
+    </section>
+
+    <section class="content-grid">
+      <section class="panel" aria-labelledby="createTitle">
+        <p class="eyebrow">PROJECT REGISTRY</p>
+        <h2 id="createTitle">Register an Android app</h2>
+        <form id="createAppForm" class="stack-form">
+          <label for="appName">App name</label>
+          <input id="appName" name="name" maxlength="120" placeholder="My Android App" required>
+          <label for="packageId">Android application ID</label>
+          <input id="packageId" name="package_id" placeholder="com.example.myapp" pattern="[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+" required>
+          <label for="sourceRepository">GitHub source repository (optional)</label>
+          <input id="sourceRepository" name="source_repository" type="url" placeholder="https://github.com/owner/repository">
+          <label for="description">Description (optional)</label>
+          <textarea id="description" name="description" rows="3" maxlength="4000" placeholder="What does this app do?"></textarea>
+          <button class="button button-primary" type="submit">Create app</button>
+        </form>
+        <p id="createMessage" class="message" role="status"></p>
+      </section>
+
+      <section class="panel projects-panel" aria-labelledby="projectsTitle">
+        <div class="panel-heading">
+          <div><p class="eyebrow">WORKSPACE</p><h2 id="projectsTitle">Your apps</h2></div>
+          <button id="refreshButton" class="button button-quiet" type="button">Refresh</button>
+        </div>
+        <div id="appsList" class="apps-list"><p class="empty">Connect to load your apps.</p></div>
+      </section>
+    </section>
+
+    <footer>
+      <span>Source code lives in GitHub. Builds and signing run on your InterServer machine.</span>
+      <span id="apiStatus">API status: unknown</span>
+    </footer>
+  </main>
+  <script src="./app.js" defer></script>
+</body>
+</html>
