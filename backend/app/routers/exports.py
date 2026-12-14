@@ -37,7 +37,7 @@ router = APIRouter(prefix="/api/apps", tags=["client exports"], dependencies=[De
 
 EXPORT_OPTIONS = {
     "source_code", "build_artifacts", "signing_keystore", "signing_credentials",
-    "public_certificate", "project_documentation", "visual_assets", "build_inventory",
+    "public_certificate", "project_documentation", "visual_assets", "publishing_assets", "build_inventory",
 }
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".gif", ".avif"}
 
@@ -58,7 +58,7 @@ def _is_visual_asset(path: PurePosixPath) -> bool:
 class ExportRequest(BaseModel):
     assets: list[Literal[
         "source_code", "build_artifacts", "signing_keystore", "signing_credentials",
-        "public_certificate", "project_documentation", "visual_assets", "build_inventory"
+        "public_certificate", "project_documentation", "visual_assets", "publishing_assets", "build_inventory"
     ]] = Field(default_factory=list)
     passphrase: str | None = Field(default=None, max_length=256)
     complete_package: bool = False
@@ -351,6 +351,23 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
                     + "\\n"
                 )
                 _add_bytes(archive, "visual-assets/ASSET-INVENTORY.txt", inventory.encode())
+            if "publishing_assets" in selected:
+                publishing_dir = (Path(settings.data_root).resolve() / "publishing" / project.id).resolve()
+                publishing_root = (Path(settings.data_root).resolve() / "publishing").resolve()
+                if publishing_dir.is_relative_to(publishing_root) and publishing_dir.is_dir():
+                    for item in publishing_dir.iterdir():
+                        if not item.is_file() or item.is_symlink():
+                            continue
+                        if item.name == "store-listing.json":
+                            _add_bytes(archive, "publishing-assets/metadata/store-listing.json", item.read_bytes())
+                        elif "__" in item.name:
+                            role, filename_part = item.name.split("__", 1)
+                            if role not in {"app_icon", "feature_graphic", "phone_screenshot", "tablet_screenshot", "other"}:
+                                role = "other"
+                            safe_filename = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(filename_part).name)[:100]
+                            _add_bytes(archive, f"publishing-assets/{role}/{safe_filename}", item.read_bytes())
+                else:
+                    _add_bytes(archive, "publishing-assets/README.txt", b"No Play Store listing metadata or uploaded publishing assets have been saved for this app yet.\\n")
             if "build_artifacts" in selected:
                 artifact_root = Path(settings.artifact_root).resolve()
                 for job in jobs:
