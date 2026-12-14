@@ -96,6 +96,57 @@ def ensure_signing_identity(
     return key_path, credentials
 
 
+def _fingerprint(output: str) -> str | None:
+    for line in output.splitlines():
+        if "sha256" in line.lower() and ":" in line:
+            value = line.rsplit(":", 1)[-1]
+            normalized = "".join(ch for ch in value if ch.lower() in "0123456789abcdef")
+            if len(normalized) == 64:
+                return normalized.lower()
+    return None
+
+
+def verify_release_signature(
+    artifact: Path,
+    build_type: str,
+    keytool: str,
+    apksigner: str,
+    signing_env: dict[str, str],
+) -> None:
+    """Require a valid artifact signature matching this app's generated upload key."""
+    key_command = [
+        keytool, "-list", "-v",
+        "-keystore", signing_env["AAF_SIGNING_STORE_FILE"],
+        "-storepass:env", "AAF_SIGNING_STORE_PASSWORD",
+        "-alias", signing_env["AAF_SIGNING_KEY_ALIAS"],
+    ]
+    key_result = subprocess.run(
+        key_command, env={**os.environ, **signing_env}, capture_output=True,
+        text=True, timeout=60, check=False
+    )
+    if key_result.returncode != 0:
+        raise SigningError("Unable to inspect the generated app signing certificate")
+    expected = _fingerprint(key_result.stdout + key_result.stderr)
+    if not expected:
+        raise SigningError("Could not read SHA-256 fingerprint from the app signing key")
+
+    if build_type == "apk":
+        command = [apksigner, "verify", "--verbose", "--print-certs", str(artifact)]
+    elif build_type == "aab":
+        command = [keytool, "-printcert", "-jarfile", str(artifact)]
+    else:
+        raise SigningError("Unsupported Android artifact type")
+    result = subprocess.run(
+        command, env={**os.environ, **signing_env}, capture_output=True,
+        text=True, timeout=60, check=False
+    )
+    if result.returncode != 0:
+        raise SigningError("Android release artifact signature verification failed")
+    actual = _fingerprint(result.stdout + result.stderr)
+    if not actual or actual != expected:
+        raise SigningError("Release artifact was not signed with this app's registered upload key")
+
+
 def remove_signing_material(work_root: Path) -> None:
     signing_dir = work_root / "signing"
     if signing_dir.exists():
