@@ -31,7 +31,7 @@ def _certificate_metadata(output: str, subject: dict[str, str], alias: str) -> d
     serial_number = None
     for line in output.splitlines():
         lowered = line.strip().lower()
-        if lowered.startswith("sha256:") or lowered.startswith("sha-256 digest:"):
+        if lowered.startswith(("sha256:", "sha-256 digest:")):
             normalized = "".join(ch for ch in line.split(":", 1)[1] if ch.lower() in "0123456789abcdef")
             if len(normalized) == 64:
                 fingerprint = normalized.lower()
