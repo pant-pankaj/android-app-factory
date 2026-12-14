@@ -30,7 +30,7 @@ Set these in the protected runtime .env file on InterServer (never commit real v
 - KEYSTORE_VAULT_ROOT, DATABASE_URL, and ARTIFACT_ROOT — persistent directories/database.
 - KEYTOOL_EXECUTABLE — keytool from an installed JDK.
 
-The GitHub token must have permission to create private repositories for the authenticated user, write repository contents, manage Actions secrets, and dispatch workflows. A classic PAT with the required private-repository repo scope is the straightforward setup; use a dedicated least-privilege identity. Never place the token in the GitHub repository or browser.
+The GitHub token must have permission to create private repositories for the authenticated user, write repository contents, manage Actions secrets, and dispatch workflows. Use a classic GitHub PAT with the repo scope for private-repository creation, contents, Actions secrets, and workflow dispatch; use a dedicated account and rotate the token periodically. Never place the token in the GitHub repository or browser.
 
 ## Build lifecycle
 
