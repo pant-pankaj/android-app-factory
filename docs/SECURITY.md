@@ -1,30 +1,34 @@
 # Security requirements
 
-These are implementation requirements, not a claim that the scaffold is already production-secure.
+These controls apply to the running factory. They are not a substitute for a deployment security review.
 
-- Never commit `.env`, keystores, signing passwords, private keys, access tokens, or production data.
-- Generate a unique keystore for each app; do not reuse one app's key for another.
-- Encrypt keystore bytes at rest using authenticated encryption. Keep the key-encryption key outside the repository and separate from the encrypted files/database.
-- Store only secret references and non-sensitive metadata in application records.
-- Restrict access to signing and download operations by authenticated user and app ownership.
-- Use HTTPS, secure session cookies, CSRF protection where cookie auth is used, rate limits, and login protections.
-- Validate filenames, package IDs, build options and all user-supplied values.
-- Invoke Gradle without shell-string interpolation; use argument arrays and strict timeouts.
-- Run builds in per-job workspaces with resource limits and cleanup.
-- Keep audit events for app creation, key provisioning, build, signing, download and administrative actions.
-- Back up encrypted keystore data and the separately protected key-encryption key using a documented recovery procedure. Test restoration.
-- Never log passwords, tokens, keystore contents, or secret environment values.
+- Never commit .env, keystores, signing passwords, private keys, access tokens, or production data.
+- Generate one unique JKS upload key for each app. Do not reuse signing identities.
+- Encrypt the complete keystore-and-password bundle at rest using AES-256-GCM. Keep the master key outside Git and separately backed up.
+- Keep the GitHub API token only in protected InterServer runtime configuration. Never return it to the browser or write it to logs.
+- Provision GitHub Actions secrets using the repository's public key and libsodium sealed-box encryption. Never send plaintext secrets in repository contents.
+- Keep generated app repositories private. Do not provision signing secrets to public repositories.
+- Gradle build scripts execute arbitrary code and can read every secret exposed to that workflow. Only trusted, reviewed source repositories may run release signing workflows.
+- Release signing uses workflow_dispatch. Do not expose signing secrets to pull-request workflows.
+- Restrict API and artifact download routes to authenticated users. The current dashboard uses a single administrator bearer token; per-user roles and ownership are not implemented.
+- Validate filenames, package IDs, repository URLs, build options, artifact archive paths and all user-supplied values.
+- Android builds run on ephemeral GitHub-hosted runners. InterServer does not execute Gradle or Android SDK builds.
+- Keep audit events for app creation, key provisioning, build dispatch, signing, download and administrative actions.
+- Back up encrypted keystore data and the separately protected master key. Test restoration before relying on the backup.
 
-Before production, perform a security review and test authorization boundaries, backup restoration, key rotation/recovery, and concurrent build isolation.
+## Encrypted signing vault
 
+The backend includes an AES-256-GCM vault utility in backend/app/keystore_vault.py. The app-creation API now uses it to retain each app's JKS and signing credentials as one encrypted bundle.
 
-## Encrypted keystore storage module
-
-The backend includes an AES-256-GCM vault utility in `backend/app/keystore_vault.py`. It encrypts keystore bytes before writing them, authenticates the app ID as associated data, writes atomically, and rejects invalid/tampered envelopes. The utility is not yet connected to a key-generation or signing API.
-
-- Configure `KEYSTORE_MASTER_KEY_B64` with base64 for exactly 32 cryptographically random bytes.
+- Configure KEYSTORE_MASTER_KEY_B64 with base64 for exactly 32 cryptographically random bytes.
 - Generate a key on a trusted administrative machine with PowerShell:
-  `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`
-- Store the master key in protected server configuration or a secrets manager, never in GitHub or beside the encrypted keystore files.
-- Back up the master key separately. If it is lost, encrypted keystores cannot be recovered.
-- On Windows, enforce NTFS ACLs on the vault directory so only the dedicated API/signing service identity can read it. POSIX mode bits are not a substitute for Windows ACLs.
+  [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+- Store the master key in protected InterServer configuration, never in GitHub or beside encrypted vault files.
+- Back up the master key separately. If it is lost, encrypted signing identities cannot be recovered.
+- On Windows, enforce NTFS ACLs so only the API service identity can read the vault directory.
+
+## GitHub token permissions
+
+The runtime GitHub credential must be able to create private repositories for the authenticated user, write repository contents, manage Actions secrets, and dispatch workflows. Use a dedicated account/token with the narrowest permissions GitHub supports for this flow. Rotate it if exposed and keep it out of the repository and frontend.
+
+Before production, test token revocation, authorization boundaries, backup restoration, key recovery, artifact path validation, and failed/interrupted GitHub workflow synchronization.
