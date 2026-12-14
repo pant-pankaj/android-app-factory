@@ -41,7 +41,7 @@ class GitHubActions:
         if not self.token:
             raise GitHubIntegrationError("GitHub integration is not configured on the factory server")
         self.client = httpx.Client(
-            base_url=API,
+            base_url=settings.github_api_base_url.rstrip("/"),
             timeout=httpx.Timeout(30.0, connect=10.0),
             follow_redirects=True,
             headers={
@@ -68,6 +68,27 @@ class GitHubActions:
         if response.status_code == 204 or not response.content:
             return None
         return response.json()
+
+    def create_private_repository(self, name: str, description: str) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            "/user/repos",
+            json={"name": name, "description": description, "private": True, "auto_init": True},
+        )
+
+    def put_file(self, full_name: str, branch: str, path: str, content: str, message: str) -> None:
+        import base64
+
+        endpoint = f"/repos/{full_name}/contents/{path}"
+        self._request(
+            "PUT",
+            endpoint,
+            json={
+                "message": message,
+                "content": base64.b64encode(content.encode("utf-8")).decode("ascii"),
+                "branch": branch,
+            },
+        )
 
     def get_repository(self, full_name: str) -> dict[str, Any]:
         return self._request("GET", f"/repos/{full_name}")
@@ -119,6 +140,14 @@ class GitHubActions:
                 )
         else:
             raise GitHubIntegrationError(f"Could not inspect workflow file (HTTP {existing.status_code})")
+
+    def generate_android_repository(self, name: str, package_id: str, description: str) -> tuple[str, str]:
+        repo = self.create_private_repository(name, description)
+        full_name = repo["full_name"]
+        branch = repo.get("default_branch") or "main"
+        for path, content in _starter_project(package_id).items():
+            self.put_file(full_name, branch, path, content, "Create Android starter project")
+        return full_name, branch
 
     def prepare_repository(self, full_name: str, signing: dict[str, str]) -> tuple[str, str]:
         repo = self.get_repository(full_name)
@@ -178,6 +207,103 @@ class GitHubActions:
         return output
 
 
+def _starter_project(package_id: str) -> dict[str, str]:
+    return {
+        "settings.gradle.kts": """pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = "AndroidApp"
+include(":app")
+""",
+        "build.gradle.kts": """plugins {
+    id("com.android.application") version "8.7.3" apply false
+}
+""",
+        "gradle.properties": """org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+android.useAndroidX=true
+""",
+        "app/build.gradle.kts": f"""plugins {{ id("com.android.application") }}
+
+android {{
+    namespace = "{package_id}"
+    compileSdk = 35
+
+    defaultConfig {{
+        applicationId = "{package_id}"
+        minSdk = 23
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+    }}
+
+    signingConfigs {{
+        create("factoryRelease") {{
+            val storePath = System.getenv("AAF_SIGNING_STORE_FILE")
+            if (!storePath.isNullOrBlank()) {{
+                storeFile = file(storePath)
+                storePassword = System.getenv("AAF_SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("AAF_SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("AAF_SIGNING_KEY_PASSWORD")
+                storeType = System.getenv("AAF_SIGNING_STORE_TYPE") ?: "JKS"
+            }}
+        }}
+    }}
+
+    buildTypes {{
+        getByName("release") {{
+            signingConfig = signingConfigs.getByName("factoryRelease")
+            isMinifyEnabled = false
+        }}
+    }}
+}}
+""",
+        "app/src/main/AndroidManifest.xml": f"""<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:label="Android App" android:allowBackup="false" android:supportsRtl="true">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+""",
+        "app/src/main/java/" + package_id.replace(".", "/") + "/MainActivity.java": f"""package {package_id};
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.widget.TextView;
+import android.view.Gravity;
+
+public class MainActivity extends Activity {{
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {{
+        super.onCreate(savedInstanceState);
+        TextView label = new TextView(this);
+        label.setText("Your Android app is ready to customize.");
+        label.setTextSize(20);
+        label.setGravity(Gravity.CENTER);
+        setContentView(label);
+    }}
+}}
+""",
+        ".gitignore": """.gradle/
+local.properties
+.idea/
+*.iml
+/build/
+**/build/
+*.jks
+*.keystore
+""",
+    }
+
+
 def _workflow_source() -> str:
     return """name: Android release build
 
@@ -210,6 +336,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
       - name: Validate signing secrets
         env:
           KEYSTORE_B64: ${{ secrets.AAF_SIGNING_KEYSTORE_BASE64 }}
