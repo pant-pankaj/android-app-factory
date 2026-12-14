@@ -162,6 +162,7 @@
       const jobArea = make("div", "jobs-area");
       jobArea.dataset.appId = app.id;
       card.append(jobArea);
+      card.append(createExportPanel(app));
       root.append(card);
       loadJobs(app, jobArea);
     }
