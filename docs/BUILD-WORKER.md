@@ -1,136 +1,26 @@
-# Windows Android build worker
+# Legacy Windows build worker (deprecated)
 
 ## Status
 
-The repository now contains an opt-in worker scaffold at `backend/app/worker.py` and a signing helper at `backend/app/signing.py`. It is not deployed, has not been run on InterServer, and is not production-certified. The worker is disabled by default.
+The Windows worker in `backend/app/worker.py` is a legacy scaffold and is **not** the Android build executor. Android compilation, APK/AAB signing, signature verification, and artifact upload are assigned to GitHub Actions hosted runners. Keep `BUILD_WORKER_ENABLED=false`; do not install or launch `android-factory-worker` in production.
 
-## Safety gates
+The worker source is retained temporarily for reference while its dependencies and deployment references are cleaned up. Do not remove the encrypted keystore vault or signing helpers: those remain useful for per-app key creation and secure backup/custody.
 
-Before enabling it:
+## Retained signing contract
 
-1. Review and pin the exact source repository revision that will be built. The current scaffold clones the default branch head; immutable commit pinning is a required next hardening step.
-2. Add only the exact `owner/repository` to `BUILD_ALLOWED_REPOSITORIES`. Wildcards are not supported.
-3. Run the worker as a dedicated Windows service account with read/write access only to its work, artifact and keystore directories.
-4. Use a separate restricted build host or Windows Sandbox/Hyper-V isolation. Gradle build scripts execute arbitrary code and can read process environment variables, including signing credentials.
-5. Restrict outbound network access from the build process. Do not run repositories that have not been reviewed and approved.
-6. Configure NTFS ACLs on the data directories and protect the master key separately.
-7. Verify JDK, keytool, Android SDK, Git and Gradle wrapper versions on the host.
-8. Test a non-production app end-to-end before accepting real release jobs.
+The signing helper creates one JKS identity per app and stores the keystore and credentials together in the AES-256-GCM encrypted vault. The keystore is not committed to Git. The factory integration must provision the following values as encrypted repository Actions secrets:
 
-An allowlist is an administrative guardrail, not a sandbox. A repository allowed to run Gradle must be treated as trusted code.
+- `AAF_SIGNING_KEYSTORE_BASE64` — base64-encoded JKS bytes.
+- `AAF_SIGNING_STORE_PASSWORD` — JKS store password.
+- `AAF_SIGNING_KEY_PASSWORD` — private-key password.
+- `AAF_SIGNING_KEY_ALIAS` — key alias.
 
-## Worker configuration
+The workflow writes the keystore to the ephemeral GitHub-hosted runner and sets `AAF_SIGNING_STORE_FILE` and `AAF_SIGNING_STORE_TYPE=JKS` for Gradle. The app's release signing configuration must read those variables and the four credential secrets from the environment.
 
-Set these values in protected runtime configuration (not in Git):
+See [GitHub Actions Android build](GITHUB-ACTIONS-BUILD.md) for the workflow template and setup.
 
-- `BUILD_WORKER_ENABLED=true` only after the safety gates above are satisfied.
-- `BUILD_ALLOWED_REPOSITORIES=owner/repository` with exact repository names.
-- `BUILD_WORK_ROOT`, `ARTIFACT_ROOT`, and `KEYSTORE_VAULT_ROOT` to directories with restricted NTFS ACLs.
-- `KEYSTORE_MASTER_KEY_B64` to a separately backed-up 32-byte AES key encoded as base64.
-- `ANDROID_SDK_ROOT` to the installed Android SDK directory.
-- `DATABASE_URL` to the same persistent database used by the API.
+## Security requirements
 
-Install and launch from the deployed backend checkout:
+Gradle build scripts execute arbitrary code and can read credentials exposed to the job. Only trusted, reviewed private repositories may run release workflows. Keep signing builds manually dispatched; never expose signing secrets to untrusted pull-request jobs. GitHub Actions secrets must be provisioned through GitHub's encrypted secret API, not committed or logged.
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install .
-android-factory-worker
-```
-
-The source checkout is deployed from GitHub. Do not edit source files on InterServer.
-
-## Android Gradle project contract
-
-The source repository must include a Gradle wrapper and an Android application module named `app`. Its release signing configuration must read these environment variables:
-
-- `AAF_SIGNING_STORE_FILE`
-- `AAF_SIGNING_STORE_PASSWORD`
-- `AAF_SIGNING_KEY_ALIAS`
-- `AAF_SIGNING_KEY_PASSWORD`
-- `AAF_SIGNING_STORE_TYPE`
-
-The worker requests `assembleRelease` for APK and `bundleRelease` for AAB, and expects the standard Gradle outputs:
-
-- `app/build/outputs/apk/release/app-release.apk`
-- `app/build/outputs/bundle/release/app-release.aab`
-
-The worker creates one unique JKS identity per app, encrypts the keystore and its credentials together in the AES-GCM vault, and materializes a temporary copy only inside the job workspace. The temporary copy is removed after the job. The encrypted vault entry is retained for future updates to the same app. Before accepting an artifact, it verifies the APK/AAB signature and compares the artifact certificate SHA-256 fingerprint with the app's stored upload key. Before accepting an artifact, it verifies the APK/AAB signature and compares the artifact certificate SHA-256 fingerprint with the app's stored upload key.
-
-## Current limitations
-
-- No generated Android project template is wired in yet.
-- The worker clones the repository default branch rather than a pinned commit.
-- Artifact files are copied to a server directory and exposed through an authenticated API download endpoint; retention and checksum records are still pending.
-- The API still uses a single administrator bearer token; per-user authorization is not implemented.
-- The worker is single-process/single-job and does not yet recover jobs left in `building` after a crash.
-- Artifact checksum records, retention policy and backup/restore drills remain to be implemented.
-
-
-### Release signing configuration example (Kotlin DSL)
-
-The Android app module's `build.gradle.kts` must wire the worker-provided values into its release signing config. For example:
-
-```kotlin
-val signingStoreFile = System.getenv("AAF_SIGNING_STORE_FILE")
-val signingStorePassword = System.getenv("AAF_SIGNING_STORE_PASSWORD")
-val signingKeyAlias = System.getenv("AAF_SIGNING_KEY_ALIAS")
-val signingKeyPassword = System.getenv("AAF_SIGNING_KEY_PASSWORD")
-val signingStoreType = System.getenv("AAF_SIGNING_STORE_TYPE")
-
-android {
-    signingConfigs {
-        create("factoryRelease") {
-            if (!signingStoreFile.isNullOrBlank()) {
-                storeFile = file(signingStoreFile)
-                storePassword = signingStorePassword
-                keyAlias = signingKeyAlias
-                keyPassword = signingKeyPassword
-                storeType = signingStoreType
-            }
-        }
-    }
-    buildTypes {
-        getByName("release") {
-            signingConfig = signingConfigs.getByName("factoryRelease")
-        }
-    }
-}
-```
-
-Do not put any signing password or keystore into the repository. The environment variables exist only in the worker process environment for the duration of that build.
-
-
-### Release signing configuration example (Kotlin DSL)
-
-The Android app module's `build.gradle.kts` must wire the worker-provided values into its release signing config. For example:
-
-```kotlin
-val signingStoreFile = System.getenv("AAF_SIGNING_STORE_FILE")
-val signingStorePassword = System.getenv("AAF_SIGNING_STORE_PASSWORD")
-val signingKeyAlias = System.getenv("AAF_SIGNING_KEY_ALIAS")
-val signingKeyPassword = System.getenv("AAF_SIGNING_KEY_PASSWORD")
-val signingStoreType = System.getenv("AAF_SIGNING_STORE_TYPE")
-
-android {
-    signingConfigs {
-        create("factoryRelease") {
-            if (!signingStoreFile.isNullOrBlank()) {
-                storeFile = file(signingStoreFile)
-                storePassword = signingStorePassword
-                keyAlias = signingKeyAlias
-                keyPassword = signingKeyPassword
-                storeType = signingStoreType
-            }
-        }
-    }
-    buildTypes {
-        getByName("release") {
-            signingConfig = signingConfigs.getByName("factoryRelease")
-        }
-    }
-}
-```
-
-Do not put any signing password or keystore into the repository. The environment variables exist only in the worker process environment for the duration of that build.
+InterServer remains runtime infrastructure only. Do not develop or edit source files on that server.
