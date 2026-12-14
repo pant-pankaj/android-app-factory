@@ -369,8 +369,8 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
     try:
         with zipfile.ZipFile(output_path, "r") as check:
             names = set(check.namelist())
-            if not {"EXPORT-MANIFEST.json", "READ-ME-FIRST.txt"}.issubset(names) or len(names) < 3:
-                raise ValueError("Generated handover archive is incomplete")
+            if not {"EXPORT-MANIFEST.json", "READ-ME-FIRST.txt"}.issubset(names):
+                raise ValueError("Generated handover archive is missing its required index files")
             if check.testzip() is not None:
                 raise ValueError("Generated handover archive failed integrity validation")
     except (OSError, zipfile.BadZipFile, RuntimeError, ValueError) as exc:
