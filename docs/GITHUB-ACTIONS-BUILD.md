@@ -8,7 +8,7 @@ The workflow runs on GitHub-hosted ubuntu-latest runners. It installs JDK 17, An
 
 ## Required InterServer configuration
 
-- GITHUB_TOKEN: GitHub credential with permission to create private repositories for the authenticated user, write repository contents, manage Actions secrets, and dispatch workflows.
+- GITHUB_TOKEN: classic GitHub PAT with repo scope, kept only in protected InterServer runtime configuration.
 - KEYSTORE_MASTER_KEY_B64: base64-encoded 32-byte AES-GCM vault master key.
 - KEYSTORE_VAULT_ROOT: persistent protected location for encrypted per-app JKS bundles.
 - KEYTOOL_EXECUTABLE: keytool executable from the installed JDK.
