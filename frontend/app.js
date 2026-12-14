@@ -289,6 +289,15 @@
       const top = make("div", "app-card-top");
       const identity = make("div");
       identity.append(make("div", "app-name", app.name), make("div", "package", app.package_id));
+      const identityPanel = make("div", "identity-profile");
+      identityPanel.append(make("h4", "", "Application & signing identity"));
+      identityPanel.append(make("p", "package", `System ID: ${app.id}`));
+      identityPanel.append(make("p", "package", `Certificate owner: ${app.certificate_common_name || "Not recorded"} · ${app.certificate_organization || ""}`));
+      identityPanel.append(make("p", "package", `Location: ${[app.certificate_city, app.certificate_state, app.certificate_country].filter(Boolean).join(", ")}`));
+      identityPanel.append(make("p", "package", `Key alias: ${app.signing_key_alias || "Pending"} · RSA 3072 · JKS · X.509`));
+      identityPanel.append(make("p", "package", `Certificate validity: ${app.certificate_validity_days || 10000} days`));
+      identityPanel.append(make("p", "package", `SHA-256 fingerprint: ${app.certificate_fingerprint_sha256 || "Unavailable"}`));
+      card.append(identityPanel);
       top.append(identity, make("span", "status", "Registered"));
       card.append(top);
       if (app.description) card.append(make("p", "description", app.description));
@@ -419,7 +428,7 @@
     try {
       await api("/apps", { method: "POST", body: JSON.stringify(payload) });
       formElement.reset();
-      message("createMessage", "App created. Private GitHub repository and signing credentials are configured.", true);
+      message("createMessage", "App created with a new unique keystore, certificate, signing identity and System ID. Private GitHub repository and signing credentials are configured.", true);
       await loadApps();
     } catch (error) {
       message("createMessage", error.message);
