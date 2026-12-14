@@ -175,7 +175,7 @@
     try {
       await api("/apps", { method: "POST", body: JSON.stringify(payload) });
       event.currentTarget.reset();
-      message("createMessage", "App registered successfully.", true);
+      message("createMessage", "App created. Private GitHub repository and signing credentials are configured.", true);
       await loadApps();
     } catch (error) {
       message("createMessage", error.message);
@@ -195,15 +195,15 @@
       setConnection(false, "Not connected");
       message("authMessage", error.message);
     });
-    window.setInterval(() => {
-      if (state.token && state.apps.length) {
-        for (const app of state.apps) {
-          const target = document.querySelector(`.jobs-area[data-app-id="${CSS.escape(app.id)}"]`);
-          if (target) loadJobs(app.id, target);
-        }
-      }
-    }, 15000);
   } else {
     setConnection(false, "Not connected");
   }
+  window.setInterval(() => {
+    if (state.token && state.apps.length) {
+      for (const app of state.apps) {
+        const target = document.querySelector(`.jobs-area[data-app-id="${CSS.escape(app.id)}"]`);
+        if (target) loadJobs(app.id, target);
+      }
+    }
+  }, 15000);
 })();
