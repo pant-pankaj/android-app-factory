@@ -15,9 +15,20 @@ from app.settings import settings
 async def lifespan(_: FastAPI):
     Path(settings.data_root).mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(bind=engine)
-    # Lightweight forward-only migration for installations created before GitHub run metadata.
     additions = {
-        "app_projects": {"github_default_branch": "VARCHAR(255)"},
+        "app_projects": {
+            "github_default_branch": "VARCHAR(255)",
+            "signing_key_alias": "VARCHAR(120)",
+            "certificate_common_name": "VARCHAR(128)",
+            "certificate_organization": "VARCHAR(128)",
+            "certificate_organizational_unit": "VARCHAR(128)",
+            "certificate_city": "VARCHAR(128)",
+            "certificate_state": "VARCHAR(128)",
+            "certificate_country": "VARCHAR(2)",
+            "certificate_fingerprint_sha256": "VARCHAR(64)",
+            "certificate_serial_number": "VARCHAR(128)",
+            "certificate_validity_days": "INTEGER",
+        },
         "build_jobs": {
             "source_revision": "VARCHAR(64)",
             "github_run_id": "INTEGER",
@@ -37,7 +48,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
     docs_url="/api/docs" if settings.app_env != "production" else None,
     redoc_url=None,
