@@ -1,7 +1,7 @@
 """Authenticated, per-project client handover exports.
 
-The export is generated on demand, AES-encrypted, and never persists signing
-passwords in the export directory after the response has been sent.
+Exports use an ordinary, unencrypted ZIP for compatibility with Windows Explorer,
+Windows 7+ and common ZIP utilities. Private signing material is opt-in.
 """
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from typing import Literal
 from uuid import uuid4
 from xml.etree import ElementTree
 
-import pyzipper
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -48,7 +47,7 @@ class ExportRequest(BaseModel):
         "source_code", "build_artifacts", "signing_keystore", "signing_credentials",
         "public_certificate", "project_documentation", "visual_assets", "build_inventory"
     ]] = Field(default_factory=list)
-    passphrase: str = Field(min_length=12, max_length=256)
+    passphrase: str | None = Field(default=None, max_length=256)
     complete_package: bool = False
 
 
@@ -57,7 +56,7 @@ def _safe_name(value: str) -> str:
     return (cleaned or "android-app")[:80]
 
 
-def _add_bytes(archive: pyzipper.AESZipFile, name: str, data: bytes) -> None:
+def _add_bytes(archive: zipfile.ZipFile, name: str, data: bytes) -> None:
     archive.writestr(name, data)
 
 
@@ -203,7 +202,7 @@ def _handover_document(project: AppProject, bundle: dict, cert_details: str | No
         "- Key algorithm/size and validity: see `signing/certificate-details.txt`.",
         "- Public certificate: included only when selected.",
         "- The keystore is the existing per-project signing identity; export does not regenerate or rotate it.",
-        "- Store and key passwords are included in the encrypted archive only when the signing credentials option is selected.",
+        "- Store and key passwords are included in the unencrypted archive only when the signing credentials option is explicitly selected.",
         "", "## Build history", "",
     ]
     if jobs:
@@ -220,7 +219,7 @@ def _handover_document(project: AppProject, bundle: dict, cert_details: str | No
         "- For new releases, preserve the same upload key unless an intentional, documented key reset/rotation is performed through the appropriate platform process.",
         "- Google Play App Signing may use a Google-managed app-signing key distinct from this upload key.",
         "", "## Security", "",
-        "- This archive is AES-256 encrypted. Keep the archive passphrase separate from the archive.",
+        "- This is a standard unencrypted ZIP for broad compatibility. Anyone with the file can read its contents.",
         "- The archive may contain a private signing key and signing passwords. Transfer it through a trusted channel and store it securely.",
         "- Do not upload the keystore, passwords, API tokens or private credentials to a public repository.",
         "- Source image files are copied from the repository; verify which assets are final app icons and which are screenshots before publishing.",
@@ -237,7 +236,7 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
     project = db.get(AppProject, app_id)
     if project is None:
         raise HTTPException(status_code=404, detail="App not found")
-    selected = set(EXPORT_OPTIONS if payload.complete_package else payload.assets)
+    selected = set(EXPORT_OPTIONS - {"signing_keystore", "signing_credentials"} if payload.complete_package else payload.assets)
     if "signing_credentials" in selected:
         selected.add("signing_keystore")
     if not selected:
@@ -277,24 +276,22 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
                 temp_keystore.write_bytes(base64.b64decode(bundle["keystore_b64"], validate=True))
                 pem, cert_details = _certificate_info(settings.keytool_executable, temp_keystore, bundle)
 
-        with pyzipper.AESZipFile(
-            output_path, "w", compression=pyzipper.ZIP_DEFLATED, encryption=pyzipper.WZ_AES
+        with zipfile.ZipFile(
+            output_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
         ) as archive:
-            archive.setpassword(payload.passphrase.encode("utf-8"))
-            archive.setencryption(pyzipper.WZ_AES, nbits=256)
             manifest = {
                 "application": project.name, "package_id": project.package_id, "app_id": project.id,
                 "selected_assets": sorted(selected), "generated_at_utc": datetime.now(timezone.utc).isoformat(),
-                "archive_encryption": "WinZip AES-256", "source_repository": project.source_repository,
+                "archive_encryption": "none (standard ZIP for broad compatibility)", "source_repository": project.source_repository,
             }
             _add_bytes(archive, "EXPORT-MANIFEST.json", json.dumps(manifest, indent=2).encode())
             _add_bytes(archive, "READ-ME-FIRST.txt", (
-                "ANDROID APP FACTORY — CLIENT HANDOVER\n"
-                "This is an AES-256 encrypted ZIP archive (WinZip AES).\n"
-                "On Windows, use 7-Zip to extract it; Windows File Explorer built-in ZIP extractor does not support WinZip AES.\n"
-                "Enter the passphrase created at export time.\n"
-                "Source code: source-code/; builds: build-artifacts/; signing: signing/; documents: documentation/.\n"
-                "The signing credentials file is highly sensitive. Transfer it separately from the archive passphrase.\n"
+                "ANDROID APP FACTORY — CLIENT HANDOVER\\n"
+                "This is a standard, unencrypted ZIP archive (DEFLATE).\\n"
+                "It can be opened with Windows File Explorer (including Windows 7 and later), WinRAR, 7-Zip and other standard ZIP tools.\\n"
+                "No archive password is used. Anyone who receives this ZIP can read its contents.\\n"
+                "Source code: source-code/; builds: build-artifacts/; signing: signing/; documents: documentation/.\\n"
+                "Private signing keystore and credentials are excluded from Complete Package by default. Select them explicitly only when needed, and transfer/store that ZIP securely.\\n"
             ).encode("utf-8"))
             if source_zip and "source_code" in selected:
                 import io
@@ -370,8 +367,7 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
             github.close()
     # Validate archive structure before sending it to the browser.
     try:
-        with pyzipper.AESZipFile(output_path, "r") as check:
-            check.setpassword(payload.passphrase.encode("utf-8"))
+        with zipfile.ZipFile(output_path, "r") as check:
             names = set(check.namelist())
             if not {"EXPORT-MANIFEST.json", "READ-ME-FIRST.txt"}.issubset(names) or len(names) < 3:
                 raise ValueError("Generated handover archive is incomplete")
