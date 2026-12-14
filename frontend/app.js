@@ -1,7 +1,7 @@
 (() => {
   const tokenKey = "androidFactoryApiToken";
   const $ = (id) => document.getElementById(id);
-  const state = { token: sessionStorage.getItem(tokenKey) || "", apps: [] };
+  const state = { token: sessionStorage.getItem(tokenKey) || "", apps: [], page: 1, pageSize: 10, search: "", sort: "newest", expanded: new Set() };
 
   function setConnection(online, label) {
     $("connectionDot").classList.toggle("online", online);
@@ -35,6 +35,30 @@
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     return node;
+  }
+
+  function setButtonLoading(button, loading, label) {
+    if (!button) return;
+    if (loading) {
+      if (!button.dataset.idleLabel) button.dataset.idleLabel = button.textContent.trim();
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      button.replaceChildren(make("span", "spinner", ""), document.createTextNode(" " + (label || "Working…")));
+    } else {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+      button.textContent = button.dataset.idleLabel || label || "Done";
+    }
+  }
+
+  function showSkeleton(target, count = 2) {
+    target.replaceChildren();
+    for (let i = 0; i < count; i++) {
+      const skeleton = make("div", "skeleton-card");
+      skeleton.setAttribute("aria-hidden", "true");
+      skeleton.append(make("span", "skeleton-line skeleton-title"), make("span", "skeleton-line"), make("span", "skeleton-line skeleton-short"));
+      target.append(skeleton);
+    }
   }
 
   const exportOptions = [
@@ -87,9 +111,7 @@
       message("createMessage", "Select at least one export item.");
       return;
     }
-    const originalText = button.textContent;
-    button.disabled = true;
-    button.textContent = "Preparing ZIP package…";
+    setButtonLoading(button, true, "Preparing ZIP…");
     const panel = button.closest(".export-panel");
     const status = panel.querySelector(".message");
     status.textContent = "Generating the client-specific export. Large source repositories may take a moment.";
@@ -121,8 +143,7 @@
     } catch (error) {
       status.textContent = error.message;
     } finally {
-      button.disabled = false;
-      button.textContent = originalText;
+      setButtonLoading(button, false);
     }
   }
 
@@ -207,7 +228,7 @@
         assetStatus.textContent = "Each image must be 15 MB or smaller.";
         return;
       }
-      send.disabled = true;
+      setButtonLoading(send, true, "Uploading…");
       try {
         const dataUrl = await new Promise((resolve, reject) => {
           const reader = new FileReader();
@@ -234,7 +255,7 @@
       } catch (error) {
         assetStatus.textContent = error.message;
         assetStatus.classList.remove("success");
-      } finally { send.disabled = false; }
+      } finally { setButtonLoading(send, false); }
     });
     upload.append(role, file, send, assetStatus);
     panel.append(upload);
@@ -262,13 +283,13 @@
         const remove = make("button", "button button-quiet", "Remove");
         remove.type = "button";
         remove.addEventListener("click", async () => {
-          remove.disabled = true;
+          setButtonLoading(remove, true, "Removing…");
           try {
             await api(`/apps/${encodeURIComponent(app.id)}/publishing/assets/${encodeURIComponent(asset.id)}`, { method: "DELETE" });
             await loadPublishingAssets(app, target);
           } catch (error) {
             target.append(make("p", "message", error.message));
-            remove.disabled = false;
+            setButtonLoading(remove, false);
           }
         });
         row.append(remove);
@@ -280,29 +301,51 @@
   function renderApps() {
     const root = $("appsList");
     root.replaceChildren();
-    if (!state.apps.length) {
-      root.append(make("p", "empty", "No apps registered yet. Create your first app to get started."));
-      return;
-    }
-    for (const app of state.apps) {
+    const query = state.search.trim().toLowerCase();
+    let filtered = state.apps.filter(app =>
+      !query || [app.name, app.package_id, app.description, app.source_repository]
+        .some(value => String(value || "").toLowerCase().includes(query))
+    );
+    filtered.sort((a, b) => state.sort === "name" ? a.name.localeCompare(b.name)
+      : state.sort === "oldest" ? new Date(a.created_at) - new Date(b.created_at)
+      : new Date(b.created_at) - new Date(a.created_at));
+    const total = filtered.length;
+    const pages = Math.max(1, Math.ceil(total / state.pageSize));
+    state.page = Math.min(state.page, pages);
+    const offset = (state.page - 1) * state.pageSize;
+    const visible = filtered.slice(offset, offset + state.pageSize);
+    $("appsCount").textContent = total === state.apps.length ? `${total} application${total === 1 ? "" : "s"}` : `${total} of ${state.apps.length} applications`;
+    $("pageInfo").textContent = total ? `Showing ${offset + 1}–${Math.min(offset + visible.length, total)} of ${total} · Page ${state.page} of ${pages}` : "No matching applications";
+    $("prevPage").disabled = state.page <= 1;
+    $("nextPage").disabled = state.page >= pages;
+    $("expandAllButton").disabled = visible.length === 0;
+    $("collapseAllButton").disabled = visible.length === 0;
+    if (!state.apps.length) { root.append(make("p", "empty", "No apps registered yet. Create your first app to get started.")); return; }
+    if (!visible.length) { root.append(make("p", "empty", "No applications match your search. Try another app name or package ID.")); return; }
+    for (const app of visible) {
       const card = make("article", "app-card");
-      const top = make("div", "app-card-top");
-      const identity = make("div");
-      identity.append(make("div", "app-name", app.name), make("div", "package", app.package_id));
+      const details = make("details", "app-details");
+      details.open = state.expanded.has(app.id);
+      const summary = make("summary", "app-summary");
+      const summaryIdentity = make("div", "app-summary-identity");
+      summaryIdentity.append(make("div", "app-name", app.name), make("div", "package", app.package_id));
+      const summaryMeta = make("div", "app-summary-meta");
+      summaryMeta.append(make("span", "status", "Registered"), make("span", "expand-hint", details.open ? "Hide details" : "View details"));
+      summary.append(summaryIdentity, summaryMeta);
+      details.append(summary);
+      const body = make("div", "app-details-body");
       const identityPanel = make("div", "identity-profile");
       identityPanel.append(make("h4", "", "Application & signing identity"));
       identityPanel.append(make("p", "package", `System ID: ${app.id}`));
       identityPanel.append(make("p", "package", `Certificate owner: ${app.certificate_common_name || "Not recorded"} · ${app.certificate_organization || ""}`));
       identityPanel.append(make("p", "package", `Department: ${app.certificate_organizational_unit || "Not recorded"}`));
-      identityPanel.append(make("p", "package", `Location: ${[app.certificate_city, app.certificate_state, app.certificate_country].filter(Boolean).join(", ")}`));
+      identityPanel.append(make("p", "package", `Location: ${[app.certificate_city, app.certificate_state, app.certificate_country].filter(Boolean).join(", ") || "Not recorded"}`));
       identityPanel.append(make("p", "package", `Key alias: ${app.signing_key_alias || "Pending"} · RSA 3072 · JKS · X.509`));
       identityPanel.append(make("p", "package", `Certificate serial: ${app.certificate_serial_number || "Unavailable"}`));
       identityPanel.append(make("p", "package", `Certificate validity: ${app.certificate_validity_days || 10000} days · Registered: ${app.created_at ? new Date(app.created_at).toLocaleDateString() : "Unknown"}`));
       identityPanel.append(make("p", "package", `SHA-256 fingerprint: ${app.certificate_fingerprint_sha256 || "Unavailable"}`));
-      card.append(identityPanel);
-      top.append(identity, make("span", "status", "Registered"));
-      card.append(top);
-      if (app.description) card.append(make("p", "description", app.description));
+      body.append(identityPanel);
+      if (app.description) body.append(make("p", "description", app.description));
       const actions = make("div", "app-actions");
       const apk = make("button", "button button-quiet", "Queue APK");
       const aab = make("button", "button button-primary", "Queue AAB");
@@ -310,28 +353,75 @@
       apk.addEventListener("click", () => queueBuild(app.id, "apk", apk));
       aab.addEventListener("click", () => queueBuild(app.id, "aab", aab));
       actions.append(apk, aab);
-      card.append(actions);
+      body.append(actions);
       const jobArea = make("div", "jobs-area");
       jobArea.dataset.appId = app.id;
-      card.append(jobArea);
-      card.append(createPublishingPanel(app));
-      card.append(createExportPanel(app));
+      body.append(jobArea);
+      details.append(body);
+      details.addEventListener("toggle", () => {
+        if (details.open) {
+          state.expanded.add(app.id);
+          const target = details.querySelector(".jobs-area");
+          if (target) loadJobs(app, target);
+          if (!details.querySelector(".publishing-panel")) body.append(createPublishingPanel(app));
+          if (!details.querySelector(".export-panel")) body.append(createExportPanel(app));
+        } else state.expanded.delete(app.id);
+        const hint = details.querySelector(".expand-hint");
+        if (hint) hint.textContent = details.open ? "Hide details" : "View details";
+      });
+      card.append(details);
       root.append(card);
-      loadJobs(app, jobArea);
+      if (details.open) { loadJobs(app, jobArea); body.append(createPublishingPanel(app), createExportPanel(app)); }
     }
   }
 
-  async function loadApps() {
-    state.apps = await api("/apps");
+  function refreshAppView() { state.page = 1; renderApps(); }
+  $("appSearch").addEventListener("input", event => { state.search = event.target.value; refreshAppView(); });
+  $("appSort").addEventListener("change", event => { state.sort = event.target.value; refreshAppView(); });
+  $("pageSize").addEventListener("change", event => { state.pageSize = Number(event.target.value) || 10; refreshAppView(); });
+  $("prevPage").addEventListener("click", () => { state.page = Math.max(1, state.page - 1); renderApps(); });
+  $("nextPage").addEventListener("click", () => { state.page += 1; renderApps(); });
+  $("expandAllButton").addEventListener("click", () => {
+    const query = state.search.trim().toLowerCase();
+    let matches = state.apps.filter(app => !query || [app.name, app.package_id, app.description, app.source_repository].some(value => String(value || "").toLowerCase().includes(query)));
+    matches.sort((a,b) => state.sort === "name" ? a.name.localeCompare(b.name) : state.sort === "oldest" ? new Date(a.created_at)-new Date(b.created_at) : new Date(b.created_at)-new Date(a.created_at));
+    matches.slice((state.page-1)*state.pageSize, state.page*state.pageSize).forEach(app => state.expanded.add(app.id));
     renderApps();
-    setConnection(true, "Connected");
+  });
+  $("collapseAllButton").addEventListener("click", () => {
+    const query = state.search.trim().toLowerCase();
+    state.apps.filter(app => !query || [app.name, app.package_id, app.description, app.source_repository].some(value => String(value || "").toLowerCase().includes(query))).forEach(app => state.expanded.delete(app.id));
+    renderApps();
+  });
+
+  async function loadApps() {
+    const root = $("appsList");
+    if (!state.apps.length) showSkeleton(root, 3);
+    $("refreshButton").classList.add("is-loading");
+    $("refreshButton").disabled = true;
+    try {
+      state.apps = await api("/apps");
+      renderApps();
+      setConnection(true, "Connected");
+    } catch (error) {
+      if (!state.apps.length) root.replaceChildren(make("p", "empty", error.message + " Use Retry or Refresh to try again."));
+      throw error;
+    } finally {
+      $("refreshButton").classList.remove("is-loading");
+      $("refreshButton").disabled = false;
+    }
   }
 
   async function loadJobs(app, target) {
     const appId = app.id;
+    if (!target.dataset.loaded) {
+      target.replaceChildren(make("span", "inline-spinner"), make("span", "hint", "Loading build history…"));
+    }
     try {
       const jobs = await api(`/apps/${encodeURIComponent(appId)}/jobs`);
       target.replaceChildren();
+      target.dataset.loaded = "true";
+      if (!jobs.length) target.append(make("p", "hint", "No builds have been queued for this app yet."));
       for (const job of jobs.slice(0, 3)) {
         const line = make("p", "package", `Latest job: ${job.build_type.toUpperCase()} · ${job.status.toUpperCase()} · ${job.id.slice(0, 8)}`);
         target.append(line);
@@ -374,12 +464,15 @@
         }
       }
     } catch (error) {
-      target.textContent = error.message;
+      target.replaceChildren(make("p", "message", error.message), make("button", "button button-quiet", "Retry"));
+      const retry = target.querySelector("button");
+      retry.type = "button";
+      retry.addEventListener("click", () => { delete target.dataset.loaded; loadJobs(app, target); });
     }
   }
 
   async function queueBuild(appId, buildType, button) {
-    button.disabled = true;
+    setButtonLoading(button, true, "Queuing…");
     try {
       const job = await api(`/apps/${encodeURIComponent(appId)}/jobs`, {
         method: "POST",
@@ -391,7 +484,7 @@
     } catch (error) {
       message("createMessage", error.message);
     } finally {
-      button.disabled = false;
+      setButtonLoading(button, false);
     }
   }
 
@@ -426,7 +519,9 @@
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
     const payload = Object.fromEntries(form.entries());
+    const submitButton = formElement.querySelector('button[type="submit"]');
     for (const key of ["description", "source_repository"]) if (!payload[key]) delete payload[key];
+    setButtonLoading(submitButton, true, "Creating app & signing identity…");
     try {
       await api("/apps", { method: "POST", body: JSON.stringify(payload) });
       formElement.reset();
@@ -437,6 +532,8 @@
       if (error.message.includes("Failed to fetch")) {
         message("createMessage", "The request outcome is unknown. Refresh Your apps before trying again to avoid creating a duplicate.");
       }
+    } finally {
+      setButtonLoading(submitButton, false);
     }
   });
 
@@ -457,11 +554,9 @@
     setConnection(false, "Not connected");
   }
   window.setInterval(() => {
-    if (state.token && state.apps.length) {
-      for (const app of state.apps) {
-        const target = document.querySelector(`.jobs-area[data-app-id="${CSS.escape(app.id)}"]`);
-        if (target) loadJobs(app, target);
-      }
-    }
+    if (state.token) document.querySelectorAll(".app-details[open] .jobs-area").forEach(target => {
+      const app = state.apps.find(item => item.id === target.dataset.appId);
+      if (app) loadJobs(app, target);
+    });
   }, 15000);
 })();

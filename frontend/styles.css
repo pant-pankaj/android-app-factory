@@ -50,3 +50,33 @@ footer{font-size:12px;margin-top:26px;flex-wrap:wrap}
 .identity-profile h4{margin:0 0 8px;color:#d7e3f4;font-size:13px}
 .identity-profile .package{line-height:1.5}
 .stack-form h3{margin:20px 0 4px;padding-top:14px;border-top:1px solid #34465f;font-size:15px}
+
+/* Multi-application workspace */
+.workspace-actions{display:flex;align-items:center;gap:12px}.apps-count{font-size:12px;color:#9fb2cc;white-space:nowrap}
+.app-toolbar{display:grid;grid-template-columns:minmax(180px,1fr) 160px 140px;gap:9px;margin-top:18px}
+.app-toolbar input,.app-toolbar select{min-width:0;width:100%;border:1px solid #34465f;border-radius:10px;background:#0b1525;color:#f2f6fb;padding:11px 12px;font:inherit;font-size:12px}
+.app-toolbar select{cursor:pointer}.list-tools{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
+.list-tool-buttons{display:flex;gap:7px;flex-wrap:wrap}.list-tool-buttons .button{padding:8px 11px;font-size:11px}
+.app-card{padding:0;overflow:hidden}.app-details>summary{list-style:none;cursor:pointer;padding:16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.app-details>summary::-webkit-details-marker{display:none}.app-details>summary:after{content:"＋";font-size:18px;color:#8bb7ff;order:3}
+.app-details[open]>summary:after{content:"−"}.app-summary-identity{min-width:0}.app-summary-meta{display:flex;align-items:center;gap:10px}
+.expand-hint{font-size:11px;color:#91a6c2;white-space:nowrap}.app-details-body{padding:0 16px 16px;border-top:1px solid #27384e}
+.app-details-body>.identity-profile{margin-top:14px}.pagination{display:flex;justify-content:space-between;gap:10px;margin-top:16px}
+.pagination .button{min-width:104px}.pagination .button:disabled{opacity:.35}
+@media(max-width:760px){.app-toolbar{grid-template-columns:1fr 1fr}.app-toolbar input{grid-column:1/-1}.list-tools{align-items:flex-start;flex-direction:column}.workspace-actions{align-items:flex-end;flex-direction:column;gap:6px}}
+@media(max-width:480px){.app-details>summary{align-items:flex-start}.app-summary-meta{align-items:flex-end;flex-direction:column;gap:5px}.expand-hint{font-size:10px}.pagination .button{flex:1}}
+
+
+/* Loading and feedback states */
+.spinner,.inline-spinner{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;animation:factory-spin .7s linear infinite}
+.inline-spinner{width:16px;height:16px;margin-right:8px;color:#8bb7ff}
+.is-loading{cursor:progress}
+.skeleton-card{display:grid;gap:12px;padding:16px;border:1px solid #2a3a50;border-radius:13px;background:#0e1929;overflow:hidden}
+.skeleton-line{display:block;height:11px;width:72%;border-radius:8px;background:linear-gradient(90deg,#1b2a3d 25%,#2a3c53 45%,#1b2a3d 65%);background-size:220% 100%;animation:factory-shimmer 1.35s ease-in-out infinite}
+.skeleton-line.skeleton-title{height:17px;width:42%}
+.skeleton-line.skeleton-short{width:26%}
+.jobs-area{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:24px;margin-top:12px}
+button[aria-busy="true"]{cursor:progress}
+@keyframes factory-spin{to{transform:rotate(360deg)}}
+@keyframes factory-shimmer{to{background-position:-220% 0}}
+@media(prefers-reduced-motion:reduce){.spinner,.inline-spinner,.skeleton-line{animation:none}.skeleton-line{opacity:.65}}

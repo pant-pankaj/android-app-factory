@@ -73,9 +73,32 @@
       <section class="panel projects-panel" aria-labelledby="projectsTitle">
         <div class="panel-heading">
           <div><p class="eyebrow">WORKSPACE</p><h2 id="projectsTitle">Your apps</h2></div>
-          <button id="refreshButton" class="button button-quiet" type="button">Refresh</button>
+          <div class="workspace-actions">
+            <span id="appsCount" class="apps-count">0 applications</span>
+            <button id="refreshButton" class="button button-quiet" type="button">Refresh</button>
+          </div>
+        </div>
+        <div class="app-toolbar" aria-label="Application list controls">
+          <input id="appSearch" type="search" placeholder="Search app name, package ID or repository" aria-label="Search applications">
+          <select id="appSort" aria-label="Sort applications">
+            <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">App name A–Z</option>
+          </select>
+          <select id="pageSize" aria-label="Applications per page">
+            <option value="10">10 per page</option><option value="20">20 per page</option><option value="50">50 per page</option><option value="100">100 per page</option>
+          </select>
+        </div>
+        <div class="list-tools">
+          <span id="pageInfo" class="hint">Connect to view applications</span>
+          <div class="list-tool-buttons">
+            <button id="expandAllButton" class="button button-quiet" type="button">Expand page</button>
+            <button id="collapseAllButton" class="button button-quiet" type="button">Collapse all</button>
+          </div>
         </div>
         <div id="appsList" class="apps-list"><p class="empty">Connect to load your apps.</p></div>
+        <nav class="pagination" aria-label="Application pages">
+          <button id="prevPage" class="button button-quiet" type="button" disabled>Previous</button>
+          <button id="nextPage" class="button button-quiet" type="button" disabled>Next</button>
+        </nav>
       </section>
     </section>
 
