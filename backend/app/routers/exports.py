@@ -42,6 +42,19 @@ EXPORT_OPTIONS = {
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".gif", ".avif"}
 
 
+def _is_visual_asset(path: PurePosixPath) -> bool:
+    """Include raster/vector images and Android XML launcher-icon resources."""
+    suffix = path.suffix.lower()
+    if suffix in IMAGE_SUFFIXES:
+        return True
+    parts = [part.lower() for part in path.parts]
+    return suffix == ".xml" and any(
+        part == "res" and index + 1 < len(parts)
+        and (parts[index + 1].startswith("mipmap") or parts[index + 1].startswith("drawable"))
+        for index, part in enumerate(parts)
+    )
+
+
 class ExportRequest(BaseModel):
     assets: list[Literal[
         "source_code", "build_artifacts", "signing_keystore", "signing_credentials",
@@ -136,7 +149,7 @@ def _source_facts(source_zip: bytes) -> dict:
                 "settings.gradle", "settings.gradle.kts", "gradle.properties", "pom.xml"
             ))][:200]
             facts["image_assets"] = [
-                n for n in names if PurePosixPath(n).suffix.lower() in IMAGE_SUFFIXES
+                n for n in names if _is_visual_asset(PurePosixPath(n))
             ][:1000]
             for item in files:
                 low = item.filename.lower()
@@ -310,12 +323,34 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
                 import io
                 with zipfile.ZipFile(io.BytesIO(source_zip)) as source:
                     for item in source.infolist():
-                        if item.is_dir() or PurePosixPath(item.filename).suffix.lower() not in IMAGE_SUFFIXES:
+                        if item.is_dir() or not _is_visual_asset(PurePosixPath(item.filename)):
                             continue
                         normalized = PurePosixPath(item.filename)
                         if ".." in normalized.parts:
                             continue
-                        _add_bytes(archive, "visual-assets/" + "/".join(normalized.parts[1:]), source.read(item))
+                        relative_parts = normalized.parts[1:] if len(normalized.parts) > 1 else normalized.parts
+                        if not relative_parts:
+                            continue
+                        _add_bytes(archive, "visual-assets/" + "/".join(relative_parts), source.read(item))
+                asset_names = [
+                    "visual-assets/" + "/".join(
+                        PurePosixPath(item.filename).parts[1:]
+                        if len(PurePosixPath(item.filename).parts) > 1
+                        else PurePosixPath(item.filename).parts
+                    )
+                    for item in source.infolist()
+                    if not item.is_dir() and _is_visual_asset(PurePosixPath(item.filename))
+                    and ".." not in PurePosixPath(item.filename).parts
+                ]
+                inventory = (
+                    "VISUAL ASSET INVENTORY\\n"
+                    "These are files found in the app's GitHub source repository.\\n"
+                    "Android launcher icon XML resources are included alongside image files.\\n"
+                    "Google Play listing screenshots are not fabricated; add real screenshots of the finished app UI to the repository before export.\\n\\n"
+                    + ("\\n".join(asset_names) if asset_names else "No supported icon, image, or screenshot files were found in the repository.")
+                    + "\\n"
+                )
+                _add_bytes(archive, "visual-assets/ASSET-INVENTORY.txt", inventory.encode())
             if "build_artifacts" in selected:
                 artifact_root = Path(settings.artifact_root).resolve()
                 for job in jobs:
