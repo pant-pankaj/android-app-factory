@@ -81,6 +81,36 @@
       for (const job of jobs.slice(0, 3)) {
         const line = make("p", "package", `Latest job: ${job.build_type.toUpperCase()} · ${job.status.toUpperCase()} · ${job.id.slice(0, 8)}`);
         target.append(line);
+        if (job.status === "succeeded") {
+          const download = make("button", "button button-quiet", "Download artifact");
+          download.type = "button";
+          download.addEventListener("click", async () => {
+            download.disabled = true;
+            try {
+              const response = await fetch(`/api/jobs/${encodeURIComponent(job.id)}/artifact`, {
+                headers: { Authorization: `Bearer ${state.token}` }
+              });
+              if (!response.ok) {
+                const body = await response.json().catch(() => ({}));
+                throw new Error(body.detail || "Artifact download failed");
+              }
+              const blob = await response.blob();
+              const objectUrl = URL.createObjectURL(blob);
+              const anchor = document.createElement("a");
+              anchor.href = objectUrl;
+              anchor.download = `${app.package_id}-${job.id}.${job.build_type}`;
+              document.body.append(anchor);
+              anchor.click();
+              anchor.remove();
+              URL.revokeObjectURL(objectUrl);
+            } catch (error) {
+              message("createMessage", error.message);
+            } finally {
+              download.disabled = false;
+            }
+          });
+          target.append(download);
+        }
       }
     } catch (error) {
       target.textContent = error.message;
