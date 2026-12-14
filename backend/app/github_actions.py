@@ -382,19 +382,31 @@ jobs:
           gradle --no-daemon :app:bundleRelease
       - name: Verify APK
         if: inputs.build_type == 'apk'
+        env:
+          AAF_SIGNING_STORE_PASSWORD: ${{ secrets.AAF_SIGNING_STORE_PASSWORD }}
+          AAF_SIGNING_KEY_ALIAS: ${{ secrets.AAF_SIGNING_KEY_ALIAS }}
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/apk-cert.txt"
+          EXPECTED="$(keytool -list -v -keystore "$AAF_SIGNING_STORE_FILE" -storepass:env AAF_SIGNING_STORE_PASSWORD -alias "$AAF_SIGNING_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          ACTUAL="$(awk -F': ' '/certificate SHA-256 digest:/{print $2; exit}' "$RUNNER_TEMP/apk-cert.txt" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$EXPECTED" && test "$EXPECTED" = "$ACTUAL"
       - name: Verify AAB
         if: inputs.build_type == 'aab'
+        env:
+          AAF_SIGNING_STORE_PASSWORD: ${{ secrets.AAF_SIGNING_STORE_PASSWORD }}
+          AAF_SIGNING_KEY_ALIAS: ${{ secrets.AAF_SIGNING_KEY_ALIAS }}
         run: |
           set -euo pipefail
           AAB="app/build/outputs/bundle/release/app-release.aab"
           test -s "$AAB"
           jarsigner -verify -verbose -certs "$AAB"
+          EXPECTED="$(keytool -list -v -keystore "$AAF_SIGNING_STORE_FILE" -storepass:env AAF_SIGNING_STORE_PASSWORD -alias "$AAF_SIGNING_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          ACTUAL="$(keytool -printcert -jarfile "$AAB" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$EXPECTED" && test "$EXPECTED" = "$ACTUAL"
       - uses: actions/upload-artifact@v4
         with:
           name: android-${{ inputs.build_type }}-${{ github.run_number }}
