@@ -49,6 +49,8 @@ def test_create_app_and_enqueue_aab(client: TestClient) -> None:
     assert queued.status_code == 202
     assert queued.json()["status"] == "queued"
     assert queued.json()["requested_task"] == "bundleRelease"
+    not_ready = client.get(f"/api/jobs/{queued.json()['id']}/artifact")
+    assert not_ready.status_code == 409
 
     jobs = client.get(f"/api/apps/{app_id}/jobs")
     assert jobs.status_code == 200
