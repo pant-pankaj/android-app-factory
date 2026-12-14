@@ -32,7 +32,7 @@ def test_source_archive_excludes_common_secrets_and_keystores() -> None:
     assert any(item.endswith(".jks") for item in excluded)
     with zipfile.ZipFile(io.BytesIO(safe)) as archive:
         names = archive.namelist()
-    assert not any(name.endswith(".env") or name.endswith(".jks") for name in names)
+    assert not any(name.endswith((".env", ".jks")) for name in names)
     assert any(name.endswith("README.md") for name in names)
 
 
