@@ -1,4 +1,4 @@
-name: Backend tests
+name: Backend tests # client-export archive integrity validation
 
 on:
   push:
