@@ -39,6 +39,7 @@ class AppRead(BaseModel):
     package_id: str
     description: str | None
     source_repository: str | None
+    github_default_branch: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -57,6 +58,9 @@ class BuildJobRead(BaseModel):
     build_type: str
     requested_task: str
     error_message: str | None
+    source_revision: str | None = None
+    github_run_id: int | None = None
+    github_run_url: str | None = None
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
