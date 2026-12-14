@@ -286,12 +286,12 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
             }
             _add_bytes(archive, "EXPORT-MANIFEST.json", json.dumps(manifest, indent=2).encode())
             _add_bytes(archive, "READ-ME-FIRST.txt", (
-                "ANDROID APP FACTORY — CLIENT HANDOVER\\n"
-                "This is a standard, unencrypted ZIP archive (DEFLATE).\\n"
-                "It can be opened with Windows File Explorer (including Windows 7 and later), WinRAR, 7-Zip and other standard ZIP tools.\\n"
-                "No archive password is used. Anyone who receives this ZIP can read its contents.\\n"
-                "Source code: source-code/; builds: build-artifacts/; signing: signing/; documents: documentation/.\\n"
-                "Private signing keystore and credentials are excluded from Complete Package by default. Select them explicitly only when needed, and transfer/store that ZIP securely.\\n"
+                "ANDROID APP FACTORY — CLIENT HANDOVER\n"
+                "This is a standard, unencrypted ZIP archive (DEFLATE).\n"
+                "It can be opened with Windows File Explorer (including Windows 7 and later), WinRAR, 7-Zip and other standard ZIP tools.\n"
+                "No archive password is used. Anyone who receives this ZIP can read its contents.\n"
+                "Source code: source-code/; builds: build-artifacts/; signing: signing/; documents: documentation/.\n"
+                "Private signing keystore and credentials are excluded from Complete Package by default. Select them explicitly only when needed, and transfer/store that ZIP securely.\n"
             ).encode())
             if source_zip and "source_code" in selected:
                 import io
