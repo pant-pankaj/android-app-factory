@@ -47,6 +47,9 @@ class KeystoreVault:
             raise KeystoreVaultError("Invalid keystore path")
         return path
 
+    def contains(self, app_id: str) -> bool:
+        return self._path_for(app_id).is_file()
+
     def store(self, app_id: str, keystore_bytes: bytes) -> str:
         if not keystore_bytes:
             raise KeystoreVaultError("Keystore data cannot be empty")
