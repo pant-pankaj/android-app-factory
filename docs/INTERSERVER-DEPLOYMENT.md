@@ -4,12 +4,20 @@ The Windows Server 2022 machine is runtime infrastructure only. Do not edit appl
 
 ## Runtime services
 
-- Reverse proxy / HTTPS endpoint (IIS may be used if already configured).
-- Frontend web application.
+- IIS (or another configured reverse proxy) terminates HTTPS and serves the static files in `frontend/`.
+- The reverse proxy forwards `/api/*` to the FastAPI service on loopback.
 - FastAPI backend service.
 - Database service and durable job state.
 - Windows build worker with a pinned JDK, Android SDK and Gradle-compatible toolchain.
 - Protected data directory for encrypted keystores, job workspaces and build artifacts.
+
+## Dashboard/API routing
+
+- Publish the contents of `frontend/` as the website root.
+- Proxy `/api/*` to the backend listener (default scaffold: `127.0.0.1:8080`).
+- Preserve the `Authorization` header when proxying API requests.
+- Keep the backend listener private; do not expose port 8080 directly to the internet.
+- The dashboard stores the bearer token in tab-scoped session storage. This initial single-admin-token access model is a bootstrap mechanism, not a substitute for multi-user identity, roles, or a full production security review.
 
 ## Deployment principles
 
@@ -24,7 +32,7 @@ The Windows Server 2022 machine is runtime infrastructure only. Do not edit appl
 ## Go-live checklist
 
 - [ ] HTTPS and DNS configured.
-- [ ] Authentication and authorization enabled.
+- [ ] Production-grade authentication and authorization enabled.
 - [ ] Database migrations applied and backups tested.
 - [ ] JDK, Android SDK and Gradle toolchain pinned and verified.
 - [ ] Build worker runs under a restricted account.
