@@ -1,4 +1,5 @@
 from collections.abc import Generator
+import base64
 import json
 
 import pytest
@@ -12,6 +13,7 @@ from app.main import app
 from app.security import require_api_token
 import app.routers.apps as apps_router
 import app.routers.jobs as jobs_router
+import app.routers.publishing as publishing_router
 
 
 class FakeVault:
@@ -138,3 +140,61 @@ def test_existing_public_repository_is_rejected(client: TestClient, monkeypatch)
     )
     assert response.status_code == 502
     assert "must be private" in response.json()["detail"]
+
+
+
+def test_store_listing_metadata_and_publishing_assets_are_app_scoped(
+    client: TestClient, monkeypatch, tmp_path
+) -> None:
+    monkeypatch.setattr(publishing_router.settings, "data_root", str(tmp_path))
+    created = client.post(
+        "/api/apps", json={"name": "Publishing Test", "package_id": "com.example.publishing"}
+    )
+    assert created.status_code == 201
+    app_id = created.json()["id"]
+
+    metadata = {
+        "title": "Publishing Test",
+        "short_description": "A test listing",
+        "full_description": "Testing app-specific Play Store metadata.",
+        "category": "Tools",
+        "default_language": "en-US",
+        "developer_name": "Factory QA",
+        "support_email": "qa@example.com",
+        "website": "https://example.com",
+        "privacy_policy_url": "https://example.com/privacy",
+    }
+    saved = client.put(f"/api/apps/{app_id}/publishing/metadata", json=metadata)
+    assert saved.status_code == 200
+    assert saved.json()["metadata"]["title"] == "Publishing Test"
+
+    png = b"\\x89PNG\\r\\n\\x1a\\n" + b"test-image-data"
+    uploaded = client.post(
+        f"/api/apps/{app_id}/publishing/assets",
+        json={
+            "role": "app_icon",
+            "filename": "play-icon.png",
+            "mime_type": "image/png",
+            "content_base64": base64.b64encode(png).decode("ascii"),
+        },
+    )
+    assert uploaded.status_code == 200
+    inventory = client.get(f"/api/apps/{app_id}/publishing").json()
+    assert inventory["metadata"]["title"] == "Publishing Test"
+    assert inventory["assets"][0]["role"] == "app_icon"
+
+    deleted = client.delete(
+        f"/api/apps/{app_id}/publishing/assets/{uploaded.json()['asset']['id']}"
+    )
+    assert deleted.status_code == 200
+    assert client.get(f"/api/apps/{app_id}/publishing").json()["assets"] == []
+
+
+def test_store_listing_enforces_google_play_text_limits() -> None:
+    from pydantic import ValidationError
+    from app.routers.publishing import ListingMetadata
+
+    with pytest.raises(ValidationError):
+        ListingMetadata(title="T" * 31)
+    with pytest.raises(ValidationError):
+        ListingMetadata(short_description="S" * 81)
