@@ -292,7 +292,7 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
                 "No archive password is used. Anyone who receives this ZIP can read its contents.\\n"
                 "Source code: source-code/; builds: build-artifacts/; signing: signing/; documents: documentation/.\\n"
                 "Private signing keystore and credentials are excluded from Complete Package by default. Select them explicitly only when needed, and transfer/store that ZIP securely.\\n"
-            ).encode("utf-8"))
+            ).encode())
             if source_zip and "source_code" in selected:
                 import io
                 with zipfile.ZipFile(io.BytesIO(safe_source_zip)) as source:
