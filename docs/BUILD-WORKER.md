@@ -56,7 +56,7 @@ The worker requests `assembleRelease` for APK and `bundleRelease` for AAB, and e
 - `app/build/outputs/apk/release/app-release.apk`
 - `app/build/outputs/bundle/release/app-release.aab`
 
-The worker creates one unique JKS identity per app, encrypts the keystore and its credentials together in the AES-GCM vault, and materializes a temporary copy only inside the job workspace. The temporary copy is removed after the job. The encrypted vault entry is retained for future updates to the same app. Before accepting an artifact, it verifies the APK/AAB signature and compares the artifact certificate SHA-256 fingerprint with the app's stored upload key.
+The worker creates one unique JKS identity per app, encrypts the keystore and its credentials together in the AES-GCM vault, and materializes a temporary copy only inside the job workspace. The temporary copy is removed after the job. The encrypted vault entry is retained for future updates to the same app. Before accepting an artifact, it verifies the APK/AAB signature and compares the artifact certificate SHA-256 fingerprint with the app's stored upload key. Before accepting an artifact, it verifies the APK/AAB signature and compares the artifact certificate SHA-256 fingerprint with the app's stored upload key.
 
 ## Current limitations
 
@@ -66,6 +66,40 @@ The worker creates one unique JKS identity per app, encrypts the keystore and it
 - The API still uses a single administrator bearer token; per-user authorization is not implemented.
 - The worker is single-process/single-job and does not yet recover jobs left in `building` after a crash.
 - Artifact checksum records, retention policy and backup/restore drills remain to be implemented.
+
+
+### Release signing configuration example (Kotlin DSL)
+
+The Android app module's `build.gradle.kts` must wire the worker-provided values into its release signing config. For example:
+
+```kotlin
+val signingStoreFile = System.getenv("AAF_SIGNING_STORE_FILE")
+val signingStorePassword = System.getenv("AAF_SIGNING_STORE_PASSWORD")
+val signingKeyAlias = System.getenv("AAF_SIGNING_KEY_ALIAS")
+val signingKeyPassword = System.getenv("AAF_SIGNING_KEY_PASSWORD")
+val signingStoreType = System.getenv("AAF_SIGNING_STORE_TYPE")
+
+android {
+    signingConfigs {
+        create("factoryRelease") {
+            if (!signingStoreFile.isNullOrBlank()) {
+                storeFile = file(signingStoreFile)
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+                storeType = signingStoreType
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("factoryRelease")
+        }
+    }
+}
+```
+
+Do not put any signing password or keystore into the repository. The environment variables exist only in the worker process environment for the duration of that build.
 
 
 ### Release signing configuration example (Kotlin DSL)
