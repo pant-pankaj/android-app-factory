@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -20,6 +20,7 @@ class AppProject(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_repository: Mapped[str | None] = mapped_column(String(500), nullable=True)
     signing_key_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    github_default_branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -37,6 +38,10 @@ class BuildJob(Base):
     requested_task: Mapped[str] = mapped_column(String(80), default="bundleRelease", nullable=False)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     artifact_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    source_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    github_run_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    github_run_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    github_artifact_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
