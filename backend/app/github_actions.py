@@ -336,6 +336,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -369,8 +371,7 @@ jobs:
           AAF_SIGNING_KEY_ALIAS: ${{ secrets.AAF_SIGNING_KEY_ALIAS }}
           AAF_SIGNING_KEY_PASSWORD: ${{ secrets.AAF_SIGNING_KEY_PASSWORD }}
         run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon :app:assembleRelease
+          gradle --no-daemon :app:assembleRelease
       - name: Build AAB
         if: inputs.build_type == 'aab'
         env:
@@ -378,8 +379,7 @@ jobs:
           AAF_SIGNING_KEY_ALIAS: ${{ secrets.AAF_SIGNING_KEY_ALIAS }}
           AAF_SIGNING_KEY_PASSWORD: ${{ secrets.AAF_SIGNING_KEY_PASSWORD }}
         run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon :app:bundleRelease
+          gradle --no-daemon :app:bundleRelease
       - name: Verify APK
         if: inputs.build_type == 'apk'
         run: |
