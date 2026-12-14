@@ -81,6 +81,13 @@
       for (const job of jobs.slice(0, 3)) {
         const line = make("p", "package", `Latest job: ${job.build_type.toUpperCase()} · ${job.status.toUpperCase()} · ${job.id.slice(0, 8)}`);
         target.append(line);
+        if (job.github_run_url) {
+          const runLink = make("a", "package", "Open GitHub Actions run");
+          runLink.href = job.github_run_url;
+          runLink.target = "_blank";
+          runLink.rel = "noopener noreferrer";
+          target.append(runLink);
+        }
         if (job.status === "succeeded") {
           const download = make("button", "button button-quiet", "Download artifact");
           download.type = "button";
@@ -126,7 +133,7 @@
       });
       const target = document.querySelector(`.jobs-area[data-app-id="${CSS.escape(appId)}"]`);
       if (target) loadJobs(appId, target);
-      message("createMessage", `${buildType.toUpperCase()} request saved (${job.id.slice(0, 8)}). GitHub Actions dispatch is not connected yet; this request has not started a build.`, true);
+      message("createMessage", `${buildType.toUpperCase()} build dispatched to GitHub Actions (${job.id.slice(0, 8)}). Refresh the workspace to update its status.`, true);
     } catch (error) {
       message("createMessage", error.message);
     } finally {
@@ -188,6 +195,14 @@
       setConnection(false, "Not connected");
       message("authMessage", error.message);
     });
+    window.setInterval(() => {
+      if (state.token && state.apps.length) {
+        for (const app of state.apps) {
+          const target = document.querySelector(`.jobs-area[data-app-id="${CSS.escape(app.id)}"]`);
+          if (target) loadJobs(app.id, target);
+        }
+      }
+    }, 15000);
   } else {
     setConnection(false, "Not connected");
   }
