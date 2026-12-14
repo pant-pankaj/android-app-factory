@@ -50,3 +50,18 @@ footer{font-size:12px;margin-top:26px;flex-wrap:wrap}
 .identity-profile h4{margin:0 0 8px;color:#d7e3f4;font-size:13px}
 .identity-profile .package{line-height:1.5}
 .stack-form h3{margin:20px 0 4px;padding-top:14px;border-top:1px solid #34465f;font-size:15px}
+
+/* Multi-application workspace */
+.workspace-actions{display:flex;align-items:center;gap:12px}.apps-count{font-size:12px;color:#9fb2cc;white-space:nowrap}
+.app-toolbar{display:grid;grid-template-columns:minmax(180px,1fr) 160px 140px;gap:9px;margin-top:18px}
+.app-toolbar input,.app-toolbar select{min-width:0;width:100%;border:1px solid #34465f;border-radius:10px;background:#0b1525;color:#f2f6fb;padding:11px 12px;font:inherit;font-size:12px}
+.app-toolbar select{cursor:pointer}.list-tools{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
+.list-tool-buttons{display:flex;gap:7px;flex-wrap:wrap}.list-tool-buttons .button{padding:8px 11px;font-size:11px}
+.app-card{padding:0;overflow:hidden}.app-details>summary{list-style:none;cursor:pointer;padding:16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.app-details>summary::-webkit-details-marker{display:none}.app-details>summary:after{content:"＋";font-size:18px;color:#8bb7ff;order:3}
+.app-details[open]>summary:after{content:"−"}.app-summary-identity{min-width:0}.app-summary-meta{display:flex;align-items:center;gap:10px}
+.expand-hint{font-size:11px;color:#91a6c2;white-space:nowrap}.app-details-body{padding:0 16px 16px;border-top:1px solid #27384e}
+.app-details-body>.identity-profile{margin-top:14px}.pagination{display:flex;justify-content:space-between;gap:10px;margin-top:16px}
+.pagination .button{min-width:104px}.pagination .button:disabled{opacity:.35}
+@media(max-width:760px){.app-toolbar{grid-template-columns:1fr 1fr}.app-toolbar input{grid-column:1/-1}.list-tools{align-items:flex-start;flex-direction:column}.workspace-actions{align-items:flex-end;flex-direction:column;gap:6px}}
+@media(max-width:480px){.app-details>summary{align-items:flex-start}.app-summary-meta{align-items:flex-end;flex-direction:column;gap:5px}.expand-hint{font-size:10px}.pagination .button{flex:1}}
