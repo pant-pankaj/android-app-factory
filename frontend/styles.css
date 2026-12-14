@@ -24,3 +24,11 @@ textarea{resize:vertical}.hint{font-size:12px;margin:9px 0 0}
 footer{font-size:12px;margin-top:26px;flex-wrap:wrap}
 [hidden]{display:none!important}
 @media(max-width:760px){.shell{width:min(100% - 24px,600px);padding-top:28px}.content-grid{grid-template-columns:1fr}.panel{padding:19px}.topbar{align-items:flex-start}.connection{font-size:0}.input-row{align-items:stretch;flex-direction:column}.input-row .button{width:100%}}
+
+.export-panel{margin-top:16px;padding:15px;border:1px solid #334760;border-radius:12px;background:#111f31}
+.export-panel h3{margin:0;font-size:15px}.export-panel .hint{line-height:1.5}
+.export-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.export-option{display:flex;align-items:flex-start;gap:9px;margin:0;padding:9px;border:1px solid #2c4058;border-radius:9px;background:#0d1929;font-size:12px;font-weight:550;line-height:1.4}
+.export-option input{width:15px;height:15px;flex:0 0 auto;margin:1px 0 0;accent-color:#8bb7ff}
+.export-panel .message{overflow-wrap:anywhere}
+@media(max-width:560px){.export-options{grid-template-columns:1fr}}
