@@ -350,7 +350,7 @@
       });
       card.append(details);
       root.append(card);
-      if (details.open) loadJobs(app, jobArea);
+      if (details.open) { loadJobs(app, jobArea); body.append(createPublishingPanel(app), createExportPanel(app)); }
     }
   }
 
