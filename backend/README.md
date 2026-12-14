@@ -2,30 +2,26 @@
 
 ## Local API development
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
-$env:ADMIN_API_TOKEN = "local-development-token"
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8080
-```
+    py -3.11 -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install -e ".[dev]"
+    $env:ADMIN_API_TOKEN = "local-development-token"
+    uvicorn app.main:app --reload --host 127.0.0.1 --port 8080
 
-Health check: `GET /api/health`.
+Health check: GET /api/health.
 
-All app and job endpoints require `Authorization: Bearer <ADMIN_API_TOKEN>`. If the token is not configured, protected endpoints fail closed with HTTP 503.
+All app and job endpoints require Authorization: Bearer <ADMIN_API_TOKEN>. If the token is not configured, protected endpoints fail closed with HTTP 503.
 
-## API outline
+## Build lifecycle
 
-- `GET /api/health` — unauthenticated liveness.
-- `GET /api/apps` — list registered apps.
-- `POST /api/apps` — register an app.
-- `GET /api/apps/{app_id}` — app details.
-- `POST /api/apps/{app_id}/jobs` — save an APK or AAB build request.
-- `GET /api/apps/{app_id}/jobs` — list an app's build jobs.
-- `GET /api/jobs/{job_id}` — inspect a build job.
+- POST /api/apps — creates a private GitHub repository and starter Android project when source_repository is omitted; an existing private repo can be supplied instead.
+- App provisioning creates one JKS upload key, stores its encrypted bundle in the InterServer vault, installs .github/workflows/android-build.yml, and uploads the four signing values as encrypted repository Actions secrets.
+- POST /api/apps/{app_id}/jobs — dispatches the APK/AAB GitHub Actions workflow and stores the source revision.
+- GET /api/apps/{app_id}/jobs and GET /api/jobs/{job_id} — synchronize workflow state and fetch the completed artifact into the protected server artifact directory.
+- GET /api/jobs/{job_id}/artifact — authenticated APK/AAB download.
 
-## Build execution
+## Runtime requirements
 
-Android compilation and signing are intended to run in GitHub Actions hosted runners. The InterServer Windows worker is deprecated and must remain disabled (`BUILD_WORKER_ENABLED=false`). The API currently records build requests only; GitHub repository provisioning, Actions secret provisioning, workflow dispatch, run synchronization, and artifact proxying are still pending.
+Configure ADMIN_API_TOKEN, KEYSTORE_MASTER_KEY_B64, GITHUB_TOKEN, and persistent database/vault/artifact paths in the protected InterServer environment. The GitHub token must be able to create private repositories, write contents, manage Actions secrets, and dispatch workflows. Never store it in Git or the browser.
 
-See [GitHub Actions Android build](../docs/GITHUB-ACTIONS-BUILD.md).
+The InterServer Windows build worker is deprecated and must remain disabled (BUILD_WORKER_ENABLED=false). All Android compilation and signing happen on GitHub-hosted Actions runners. See docs/GITHUB-ACTIONS-BUILD.md.
