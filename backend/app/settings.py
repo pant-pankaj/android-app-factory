@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     api_host: str = "127.0.0.1"
     api_port: int = 8080
     data_root: str = "./data"
+    database_url: str = "sqlite:///./factory.db"
+    admin_api_token: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
