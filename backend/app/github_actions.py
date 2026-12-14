@@ -24,7 +24,7 @@ class GitHubIntegrationError(RuntimeError):
 
 def repository_name(url: str) -> str:
     parsed = urlparse(url)
-    if parsed.scheme != "https" or parsed.hostname not in {"github.com", "www.github.com"}:
+    if parsed.scheme != "https" or parsed.hostname not in {"github.com", "www.github.com"} or parsed.query or parsed.fragment:
         raise GitHubIntegrationError("Source repository must be an HTTPS GitHub URL")
     parts = [part for part in parsed.path.strip("/").split("/") if part]
     if len(parts) != 2:
@@ -42,7 +42,7 @@ class GitHubActions:
             raise GitHubIntegrationError("GitHub integration is not configured on the factory server")
         self.client = httpx.Client(
             base_url=settings.github_api_base_url.rstrip("/"),
-            timeout=httpx.Timeout(30.0, connect=10.0),
+            timeout=httpx.Timeout(180.0, connect=15.0),
             follow_redirects=True,
             headers={
                 "Accept": "application/vnd.github+json",
