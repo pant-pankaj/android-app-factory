@@ -46,7 +46,7 @@
           <input id="appName" name="name" maxlength="120" placeholder="My Android App" required>
           <label for="packageId">Android application ID</label>
           <input id="packageId" name="package_id" placeholder="com.example.myapp" pattern="[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+" required>
-          <label for="sourceRepository">GitHub source repository (optional)</label>
+          <label for="sourceRepository">Existing private GitHub repository (optional; leave blank to create one automatically)</label>
           <input id="sourceRepository" name="source_repository" type="url" placeholder="https://github.com/owner/repository">
           <label for="description">Description (optional)</label>
           <textarea id="description" name="description" rows="3" maxlength="4000" placeholder="What does this app do?"></textarea>
@@ -65,7 +65,7 @@
     </section>
 
     <footer>
-      <span>Source code lives in GitHub. Builds and signing run on your InterServer machine.</span>
+      <span>Source code lives in GitHub. Android builds and signing run on GitHub Actions; InterServer securely holds your signing backup.</span>
       <span id="apiStatus">API status: unknown</span>
     </footer>
   </main>
