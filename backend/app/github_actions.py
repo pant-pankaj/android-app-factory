@@ -56,7 +56,10 @@ class GitHubActions:
         self.client.close()
 
     def _request(self, method: str, path: str, **kwargs: Any) -> Any:
-        response = self.client.request(method, path, **kwargs)
+        try:
+            response = self.client.request(method, path, **kwargs)
+        except httpx.HTTPError as exc:
+            raise GitHubIntegrationError(f"GitHub API request failed: {type(exc).__name__}") from exc
         if response.status_code >= 400:
             try:
                 detail = response.json().get("message", response.text)
@@ -122,7 +125,10 @@ class GitHubActions:
     def install_workflow(self, full_name: str, branch: str) -> None:
         path = ".github/workflows/android-build.yml"
         workflow = _workflow_source()
-        existing = self.client.get(f"/repos/{full_name}/contents/{path}", params={"ref": branch})
+        try:
+            existing = self.client.get(f"/repos/{full_name}/contents/{path}", params={"ref": branch})
+        except httpx.HTTPError as exc:
+            raise GitHubIntegrationError(f"Could not inspect workflow file: {type(exc).__name__}") from exc
         if existing.status_code == 404:
             self._request(
                 "PUT",
@@ -185,12 +191,19 @@ class GitHubActions:
         return result.get("artifacts", [])
 
     def download_artifact(self, full_name: str, artifact_id: int, destination: Path) -> Path:
-        response = self.client.get(f"/repos/{full_name}/actions/artifacts/{artifact_id}/zip")
+        try:
+            response = self.client.get(f"/repos/{full_name}/actions/artifacts/{artifact_id}/zip")
+        except httpx.HTTPError as exc:
+            raise GitHubIntegrationError(f"GitHub artifact download failed: {type(exc).__name__}") from exc
         if response.status_code >= 400:
             raise GitHubIntegrationError(f"GitHub artifact download failed (HTTP {response.status_code})")
         destination.mkdir(parents=True, exist_ok=True)
         root = destination.resolve()
-        with zipfile.ZipFile(BytesIO(response.content)) as archive:
+        try:
+            archive_file = zipfile.ZipFile(BytesIO(response.content))
+        except zipfile.BadZipFile as exc:
+            raise GitHubIntegrationError("GitHub returned an invalid artifact archive") from exc
+        with archive_file as archive:
             candidates = []
             for item in archive.infolist():
                 target = (root / item.filename).resolve()
