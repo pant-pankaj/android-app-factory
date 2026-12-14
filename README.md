@@ -20,7 +20,9 @@ A self-hosted web platform for creating, building, signing, and downloading Andr
 
 - FastAPI service, liveness endpoint, and SQLAlchemy database initialization.
 - Protected app registry endpoints using a fail-closed bearer token.
-- AES-256-GCM encrypted keystore vault utility with tamper detection (not yet wired to key generation/signing APIs).
+- AES-256-GCM encrypted keystore vault with per-app JKS provisioning and protected signing credentials.
+- Opt-in Windows build-worker scaffold with exact GitHub repository allowlisting and build timeouts.
+- Authenticated APK/AAB artifact download endpoint and dashboard download control.
 - Persistent APK/AAB build-job queue records and job status lookup.
 - Browser dashboard to connect, register apps, list projects, and enqueue APK/AAB requests.
 - Android package-ID and GitHub repository URL validation.
@@ -35,4 +37,4 @@ A self-hosted web platform for creating, building, signing, and downloading Andr
 4. Serve `frontend/` as the site root and reverse-proxy `/api/*` to the FastAPI service.
 5. Run health checks and a test build before accepting production jobs.
 
-See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [InterServer deployment](docs/INTERSERVER-DEPLOYMENT.md), and [API guide](backend/README.md).
+See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [Windows build worker](docs/BUILD-WORKER.md), [InterServer deployment](docs/INTERSERVER-DEPLOYMENT.md), and [API guide](backend/README.md).
