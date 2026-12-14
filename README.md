@@ -20,11 +20,12 @@ A self-hosted web platform for creating, building, signing, and downloading Andr
 
 - FastAPI service, liveness endpoint, and SQLAlchemy database initialization.
 - Protected app registry endpoints using a fail-closed bearer token.
+- AES-256-GCM encrypted keystore vault utility with tamper detection (not yet wired to key generation/signing APIs).
 - Persistent APK/AAB build-job queue records and job status lookup.
 - Browser dashboard to connect, register apps, list projects, and enqueue APK/AAB requests.
 - Android package-ID and GitHub repository URL validation.
 
-**Not yet implemented:** Android project generation, Windows Gradle worker, encrypted per-app keystore provisioning, release signing, artifact storage/download, multi-user accounts/roles, and production deployment. A job marked `queued` is only a stored request; it is not a completed build.
+**Not yet implemented:** Android project generation, Windows Gradle worker, per-app keystore provisioning/key generation, release signing, artifact storage/download, multi-user accounts/roles, and production deployment. A job marked `queued` is only a stored request; it is not a completed build.
 
 ## Development workflow
 
