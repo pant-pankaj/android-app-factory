@@ -168,7 +168,7 @@ def test_store_listing_metadata_and_publishing_assets_are_app_scoped(
     assert saved.status_code == 200
     assert saved.json()["metadata"]["title"] == "Publishing Test"
 
-    png = b"\\x89PNG\\r\\n\\x1a\\n" + b"test-image-data"
+    png = b"\x89PNG\r\n\x1a\n" + b"test-image-data"
     uploaded = client.post(
         f"/api/apps/{app_id}/publishing/assets",
         json={
