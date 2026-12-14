@@ -46,7 +46,7 @@ def _certificate_metadata(output: str, subject: dict[str, str], alias: str) -> d
 
 def ensure_signing_identity(
     app_id: str, vault: KeystoreVault, keytool: str, work_root: Path,
-    certificate_subject: dict[str, str] | None = None,
+    certificate_subject: dict[str, str],
 ) -> tuple[Path, dict[str, str]]:
     """Provision an identity if absent; never silently replace an existing identity."""
     bundle = None
@@ -57,10 +57,7 @@ def ensure_signing_identity(
             raise SigningError("Existing signing identity is unreadable; refusing to replace it") from exc
 
     if bundle is None:
-        subject = certificate_subject or {
-            "common_name": "Android App Upload", "organization": "App Factory",
-            "organizational_unit": "Development", "city": "Unknown", "state": "Unknown", "country": "US",
-        }
+        subject = certificate_subject
         required = ("common_name", "organization", "organizational_unit", "city", "state", "country")
         if any(not str(subject.get(key, "")).strip() for key in required):
             raise SigningError("All certificate subject fields are required for a new signing identity")
