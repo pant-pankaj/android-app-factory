@@ -1,6 +1,6 @@
 import pytest
 
-from app.github_actions import GitHubIntegrationError, _starter_project, repository_name
+from app.github_actions import GitHubIntegrationError, _starter_project, _workflow_source, repository_name
 
 
 def test_repository_name_accepts_canonical_github_url() -> None:
@@ -30,3 +30,13 @@ def test_starter_project_has_package_and_signing_configuration() -> None:
         "app/src/main/java/com/example/generated/MainActivity.java"
     ]
     assert ".github/workflows/android-build.yml" not in project
+
+
+def test_release_workflow_builds_and_uploads_both_artifact_types() -> None:
+    workflow = _workflow_source()
+    assert "workflow_dispatch:" in workflow
+    assert "gradle-version: '8.9'" in workflow
+    assert ":app:assembleRelease" in workflow
+    assert ":app:bundleRelease" in workflow
+    assert "actions/upload-artifact@v4" in workflow
+    assert "test \"$EXPECTED\" = \"$ACTUAL\"" in workflow
