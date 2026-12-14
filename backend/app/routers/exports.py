@@ -371,6 +371,7 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
     # Validate archive structure before sending it to the browser.
     try:
         with pyzipper.AESZipFile(output_path, "r") as check:
+            check.setpassword(payload.passphrase.encode("utf-8"))
             names = set(check.namelist())
             if not {"EXPORT-MANIFEST.json", "READ-ME-FIRST.txt"}.issubset(names) or len(names) < 3:
                 raise ValueError("Generated handover archive is incomplete")
