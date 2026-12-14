@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 
 from app.keystore_vault import KeystoreVault
-from app.signing import SigningError, ensure_signing_identity
+from app.signing import SigningError, _fingerprint, ensure_signing_identity
 
 
 def test_signing_identity_is_created_once_and_reused(tmp_path: Path) -> None:
@@ -42,3 +42,13 @@ def test_corrupt_existing_signing_identity_is_not_replaced(tmp_path: Path) -> No
     with pytest.raises(SigningError, match="refusing to replace"):
         ensure_signing_identity(app_id, vault, "keytool", tmp_path / "jobs")
     assert vault.retrieve(app_id) == b"not a valid signing bundle"
+
+
+def test_fingerprint_parser_handles_keytool_and_apksigner_output() -> None:
+    digest = "0123456789abcdef" * 4
+    keytool = "SHA256: " + ":".join(
+        digest[index:index + 2] for index in range(0, 64, 2)
+    )
+    apksigner = f"Signer #1 certificate SHA-256 digest: {digest}"
+    assert _fingerprint(keytool) == digest
+    assert _fingerprint(apksigner) == digest
