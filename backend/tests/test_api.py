@@ -137,7 +137,7 @@ def test_create_app_and_enqueue_aab(client: TestClient) -> None:
 def test_reject_invalid_package_id(client: TestClient) -> None:
     response = client.post(
         "/api/apps",
-        json={"name": "Bad App", "package_id": "not-a-package"},
+        json=app_payload("Bad App", "not-a-package"),
     )
     assert response.status_code == 422
 
