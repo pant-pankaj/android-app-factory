@@ -1,0 +1,164 @@
+(() => {
+  const tokenKey = "androidFactoryApiToken";
+  const $ = (id) => document.getElementById(id);
+  const state = { token: sessionStorage.getItem(tokenKey) || "", apps: [] };
+
+  function setConnection(online, label) {
+    $("connectionDot").classList.toggle("online", online);
+    $("connectionText").textContent = label;
+    $("apiStatus").textContent = online ? "API status: online" : "API status: disconnected";
+    $("logoutButton").hidden = !state.token;
+  }
+
+  function message(id, text, success = false) {
+    const node = $(id);
+    node.textContent = text;
+    node.classList.toggle("success", success);
+  }
+
+  async function api(path, options = {}) {
+    const response = await fetch(`/api${path}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}),
+        ...(options.headers || {})
+      }
+    });
+    const body = response.status === 204 ? null : await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body?.detail || `Request failed (${response.status})`);
+    return body;
+  }
+
+  function make(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function renderApps() {
+    const root = $("appsList");
+    root.replaceChildren();
+    if (!state.apps.length) {
+      root.append(make("p", "empty", "No apps registered yet. Create your first app to get started."));
+      return;
+    }
+    for (const app of state.apps) {
+      const card = make("article", "app-card");
+      const top = make("div", "app-card-top");
+      const identity = make("div");
+      identity.append(make("div", "app-name", app.name), make("div", "package", app.package_id));
+      top.append(identity, make("span", "status", "Registered"));
+      card.append(top);
+      if (app.description) card.append(make("p", "description", app.description));
+      const actions = make("div", "app-actions");
+      const apk = make("button", "button button-quiet", "Queue APK");
+      const aab = make("button", "button button-primary", "Queue AAB");
+      apk.type = aab.type = "button";
+      apk.addEventListener("click", () => queueBuild(app.id, "apk", apk));
+      aab.addEventListener("click", () => queueBuild(app.id, "aab", aab));
+      actions.append(apk, aab);
+      card.append(actions);
+      const jobArea = make("div", "jobs-area");
+      jobArea.dataset.appId = app.id;
+      card.append(jobArea);
+      root.append(card);
+      loadJobs(app.id, jobArea);
+    }
+  }
+
+  async function loadApps() {
+    state.apps = await api("/apps");
+    renderApps();
+    setConnection(true, "Connected");
+  }
+
+  async function loadJobs(appId, target) {
+    try {
+      const jobs = await api(`/apps/${encodeURIComponent(appId)}/jobs`);
+      target.replaceChildren();
+      for (const job of jobs.slice(0, 3)) {
+        const line = make("p", "package", `Latest job: ${job.build_type.toUpperCase()} · ${job.status.toUpperCase()} · ${job.id.slice(0, 8)}`);
+        target.append(line);
+      }
+    } catch (error) {
+      target.textContent = error.message;
+    }
+  }
+
+  async function queueBuild(appId, buildType, button) {
+    button.disabled = true;
+    try {
+      const job = await api(`/apps/${encodeURIComponent(appId)}/jobs`, {
+        method: "POST",
+        body: JSON.stringify({ build_type: buildType })
+      });
+      const target = document.querySelector(`.jobs-area[data-app-id="${CSS.escape(appId)}"]`);
+      if (target) loadJobs(appId, target);
+      message("createMessage", `${buildType.toUpperCase()} request saved in queue (${job.id.slice(0, 8)}). A build worker is not connected yet.`, true);
+    } catch (error) {
+      message("createMessage", error.message);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  $("authForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    state.token = $("apiToken").value.trim();
+    try {
+      await api("/apps");
+      sessionStorage.setItem(tokenKey, state.token);
+      $("apiToken").value = "";
+      message("authMessage", "Connected to Android App Factory.", true);
+      await loadApps();
+    } catch (error) {
+      state.token = "";
+      sessionStorage.removeItem(tokenKey);
+      setConnection(false, "Not connected");
+      message("authMessage", error.message);
+    }
+  });
+
+  $("logoutButton").addEventListener("click", () => {
+    state.token = "";
+    state.apps = [];
+    sessionStorage.removeItem(tokenKey);
+    $("appsList").replaceChildren(make("p", "empty", "Connect to load your apps."));
+    setConnection(false, "Not connected");
+    message("authMessage", "Disconnected.", true);
+  });
+
+  $("createAppForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const payload = Object.fromEntries(form.entries());
+    for (const key of ["description", "source_repository"]) if (!payload[key]) delete payload[key];
+    try {
+      await api("/apps", { method: "POST", body: JSON.stringify(payload) });
+      event.currentTarget.reset();
+      message("createMessage", "App registered successfully.", true);
+      await loadApps();
+    } catch (error) {
+      message("createMessage", error.message);
+    }
+  });
+
+  $("refreshButton").addEventListener("click", async () => {
+    try { await loadApps(); message("authMessage", "Workspace refreshed.", true); }
+    catch (error) { message("authMessage", error.message); setConnection(false, "Connection error"); }
+  });
+
+  if (state.token) {
+    $("apiToken").value = state.token;
+    loadApps().then(() => { $("apiToken").value = ""; }).catch((error) => {
+      state.token = "";
+      sessionStorage.removeItem(tokenKey);
+      setConnection(false, "Not connected");
+      message("authMessage", error.message);
+    });
+  } else {
+    setConnection(false, "Not connected");
+  }
+})();
