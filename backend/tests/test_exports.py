@@ -3,7 +3,7 @@ from __future__ import annotations
 import io
 import zipfile
 
-from app.routers.exports import ExportRequest, _sanitized_source_archive, _source_facts
+from app.routers.exports import ExportRequest, _is_visual_asset, _sanitized_source_archive, _source_facts
 
 
 def _source_zip() -> bytes:
@@ -40,3 +40,13 @@ def test_complete_export_accepts_empty_asset_selection() -> None:
     request = ExportRequest(passphrase="correct horse battery staple", complete_package=True)
     assert request.complete_package is True
     assert request.assets == []
+
+
+
+def test_visual_asset_filter_includes_android_xml_launcher_icons() -> None:
+    from pathlib import PurePosixPath
+
+    assert _is_visual_asset(PurePosixPath("repo/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"))
+    assert _is_visual_asset(PurePosixPath("repo/app/src/main/res/drawable/ic_launcher_background.xml"))
+    assert _is_visual_asset(PurePosixPath("repo/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png"))
+    assert not _is_visual_asset(PurePosixPath("repo/app/src/main/res/layout/activity_main.xml"))
