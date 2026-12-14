@@ -16,6 +16,20 @@ import app.routers.jobs as jobs_router
 import app.routers.publishing as publishing_router
 
 
+CERTIFICATE_FIELDS = {
+    "certificate_common_name": "Factory QA",
+    "certificate_organization": "QA Company",
+    "certificate_organizational_unit": "Development",
+    "certificate_city": "New York",
+    "certificate_state": "New York",
+    "certificate_country": "US",
+}
+
+
+def app_payload(name: str, package_id: str, **extra) -> dict:
+    return {"name": name, "package_id": package_id, **CERTIFICATE_FIELDS, **extra}
+
+
 class FakeVault:
     def __init__(self, *args, **kwargs):
         pass
@@ -25,8 +39,14 @@ class FakeVault:
             "keystore_b64": "dGVzdA==",
             "store_password": "store-pass",
             "key_password": "key-pass",
-            "key_alias": "app-signing",
+            "key_alias": "app-upload-test123",
             "store_type": "JKS",
+            "certificate_metadata": {
+                "subject": {"common_name": "Factory QA", "organization": "QA Company"},
+                "certificate_fingerprint_sha256": "a" * 64,
+                "certificate_serial_number": "123456",
+                "certificate_validity_days": 10000,
+            },
         }).encode()
 
 
@@ -90,10 +110,14 @@ def client(monkeypatch) -> Generator[TestClient, None, None]:
 def test_create_app_and_enqueue_aab(client: TestClient) -> None:
     created = client.post(
         "/api/apps",
-        json={"name": "Demo", "package_id": "com.example.demo"},
+        json=app_payload("Demo", "com.example.demo"),
     )
     assert created.status_code == 201
     assert created.json()["source_repository"].startswith("https://github.com/pant-pankaj/")
+    assert created.json()["certificate_common_name"] == "Factory QA"
+    assert created.json()["certificate_fingerprint_sha256"] == "a" * 64
+    assert created.json()["signing_key_alias"] == "app-upload-test123"
+    assert created.json()["certificate_validity_days"] == 10000
     app_id = created.json()["id"]
 
     queued = client.post(f"/api/apps/{app_id}/jobs", json={"build_type": "aab"})
@@ -119,7 +143,7 @@ def test_reject_invalid_package_id(client: TestClient) -> None:
 
 
 def test_duplicate_package_id_returns_conflict(client: TestClient) -> None:
-    payload = {"name": "Demo", "package_id": "com.example.demo"}
+    payload = app_payload("Demo", "com.example.demo")
     assert client.post("/api/apps", json=payload).status_code == 201
     assert client.post("/api/apps", json=payload).status_code == 409
 
@@ -132,11 +156,10 @@ def test_existing_public_repository_is_rejected(client: TestClient, monkeypatch)
     monkeypatch.setattr(apps_router, "GitHubActions", PublicGitHub)
     response = client.post(
         "/api/apps",
-        json={
-            "name": "Public",
-            "package_id": "com.example.publicapp",
-            "source_repository": "https://github.com/example/public",
-        },
+        json=app_payload(
+            "Public", "com.example.publicapp",
+            source_repository="https://github.com/example/public",
+        ),
     )
     assert response.status_code == 502
     assert "must be private" in response.json()["detail"]
@@ -148,7 +171,7 @@ def test_store_listing_metadata_and_publishing_assets_are_app_scoped(
 ) -> None:
     monkeypatch.setattr(publishing_router.settings, "data_root", str(tmp_path))
     created = client.post(
-        "/api/apps", json={"name": "Publishing Test", "package_id": "com.example.publishing"}
+        "/api/apps", json=app_payload("Publishing Test", "com.example.publishing")
     )
     assert created.status_code == 201
     app_id = created.json()["id"]
@@ -198,3 +221,22 @@ def test_store_listing_enforces_google_play_text_limits() -> None:
         ListingMetadata(title="T" * 31)
     with pytest.raises(ValidationError):
         ListingMetadata(short_description="S" * 81)
+
+
+
+def test_certificate_subject_requires_all_fields_and_iso_country_code(client: TestClient) -> None:
+    incomplete = client.post("/api/apps", json={"name": "Missing cert", "package_id": "com.example.missing"})
+    assert incomplete.status_code == 422
+
+    invalid_country = client.post(
+        "/api/apps",
+        json=app_payload("Invalid country", "com.example.invalidcountry", certificate_country="USA"),
+    )
+    assert invalid_country.status_code == 422
+
+    valid = client.post(
+        "/api/apps",
+        json=app_payload("Country normalization", "com.example.country", certificate_country="in"),
+    )
+    assert valid.status_code == 201
+    assert valid.json()["certificate_country"] == "US"
