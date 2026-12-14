@@ -293,9 +293,11 @@
       identityPanel.append(make("h4", "", "Application & signing identity"));
       identityPanel.append(make("p", "package", `System ID: ${app.id}`));
       identityPanel.append(make("p", "package", `Certificate owner: ${app.certificate_common_name || "Not recorded"} · ${app.certificate_organization || ""}`));
+      identityPanel.append(make("p", "package", `Department: ${app.certificate_organizational_unit || "Not recorded"}`));
       identityPanel.append(make("p", "package", `Location: ${[app.certificate_city, app.certificate_state, app.certificate_country].filter(Boolean).join(", ")}`));
       identityPanel.append(make("p", "package", `Key alias: ${app.signing_key_alias || "Pending"} · RSA 3072 · JKS · X.509`));
-      identityPanel.append(make("p", "package", `Certificate validity: ${app.certificate_validity_days || 10000} days`));
+      identityPanel.append(make("p", "package", `Certificate serial: ${app.certificate_serial_number || "Unavailable"}`));
+      identityPanel.append(make("p", "package", `Certificate validity: ${app.certificate_validity_days || 10000} days · Registered: ${app.created_at ? new Date(app.created_at).toLocaleDateString() : "Unknown"}`));
       identityPanel.append(make("p", "package", `SHA-256 fingerprint: ${app.certificate_fingerprint_sha256 || "Unavailable"}`));
       card.append(identityPanel);
       top.append(identity, make("span", "status", "Registered"));
