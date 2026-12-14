@@ -27,7 +27,7 @@ A self-hosted web platform for creating, building, signing, and downloading Andr
 - Browser dashboard to connect, register apps, list projects, and enqueue APK/AAB requests.
 - Android package-ID and GitHub repository URL validation.
 
-**Not yet implemented or verified:** Android project generation, pinned source revisions, production-grade build isolation, signing-certificate verification, artifact checksum/retention, multi-user accounts/roles, crash recovery, and production deployment. The worker is disabled by default and has not been run on InterServer. A job marked `queued` is only a stored request; it is not a completed build.
+**Not yet implemented or verified:** Android project generation, pinned source revisions, production-grade build isolation, artifact checksum/retention, multi-user accounts/roles, crash recovery, and production deployment. The worker is disabled by default and has not been run on InterServer. A job marked `queued` is only a stored request; it is not a completed build.
 
 ## Development workflow
 
