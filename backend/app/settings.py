@@ -10,8 +10,6 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./factory.db"
     admin_api_token: str = ""
     keystore_master_key_b64: str = ""
-
-    # Signing vault and Android build worker.
     keystore_vault_root: str = "./data/keystores"
     build_worker_enabled: bool = False
     build_allowed_repositories: str = ""
@@ -25,11 +23,11 @@ class Settings(BaseSettings):
     build_timeout_seconds: int = 1800
     build_clone_timeout_seconds: int = 300
 
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
+    # GitHub API token stays exclusively in protected InterServer runtime config.
+    github_token: str = ""
+    github_api_base_url: str = "https://api.github.com"
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
 
 settings = Settings()
