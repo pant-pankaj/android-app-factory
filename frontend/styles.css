@@ -32,3 +32,16 @@ footer{font-size:12px;margin-top:26px;flex-wrap:wrap}
 .export-option input{width:15px;height:15px;flex:0 0 auto;margin:1px 0 0;accent-color:#8bb7ff}
 .export-panel .message{overflow-wrap:anywhere}
 @media(max-width:560px){.export-options{grid-template-columns:1fr}}
+
+.publishing-panel{margin-top:16px;padding:16px;border:1px solid #40506a;border-radius:12px;background:#111d2d}
+.publishing-panel h3{margin:0;font-size:16px}.publishing-panel h4{margin:18px 0 8px;font-size:13px;color:#d7e3f4}
+.publishing-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;margin-top:10px}
+.publishing-form label{margin:10px 0 6px}.publishing-form textarea{grid-column:1/-1}
+.publishing-form button,.publishing-form .message{grid-column:1/-1;margin-top:12px}
+.publishing-upload{display:grid;grid-template-columns:minmax(180px,1fr) minmax(180px,1fr) auto;gap:9px;align-items:center}
+.publishing-upload input,.publishing-upload select{min-width:0;width:100%;border:1px solid #34465f;border-radius:10px;background:#0b1525;color:#f2f6fb;padding:11px;font:inherit;font-size:12px}
+.publishing-upload .message{grid-column:1/-1}
+.publishing-assets{display:grid;gap:7px}
+.publishing-asset-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px;border:1px solid #2c4058;border-radius:9px;background:#0d1929;font-size:12px;color:#c8d6e8;overflow-wrap:anywhere}
+.publishing-asset-row .button{flex:0 0 auto}
+@media(max-width:560px){.publishing-form{grid-template-columns:1fr}.publishing-upload{grid-template-columns:1fr}.publishing-asset-row{align-items:flex-start;flex-direction:column}}
