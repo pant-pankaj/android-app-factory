@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from sqlalchemy import inspect, text
+
 from fastapi import FastAPI
 
 from app.database import Base, engine
@@ -13,6 +15,23 @@ from app.settings import settings
 async def lifespan(_: FastAPI):
     Path(settings.data_root).mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(bind=engine)
+    # Lightweight forward-only migration for installations created before GitHub run metadata.
+    additions = {
+        "app_projects": {"github_default_branch": "VARCHAR(255)"},
+        "build_jobs": {
+            "source_revision": "VARCHAR(64)",
+            "github_run_id": "INTEGER",
+            "github_run_url": "VARCHAR(1000)",
+            "github_artifact_id": "INTEGER",
+        },
+    }
+    with engine.begin() as connection:
+        inspector = inspect(connection)
+        for table, columns in additions.items():
+            existing = {column["name"] for column in inspector.get_columns(table)}
+            for name, sql_type in columns.items():
+                if name not in existing:
+                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))
     yield
 
 
