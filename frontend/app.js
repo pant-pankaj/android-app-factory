@@ -217,6 +217,12 @@
         });
         const mime = selected.type;
         if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new Error("Use PNG, JPEG or WebP.");
+        const bitmap = await createImageBitmap(selected);
+        const dimensions = [bitmap.width, bitmap.height];
+        bitmap.close();
+        if (role.value === "app_icon" && (dimensions[0] !== 512 || dimensions[1] !== 512)) throw new Error("The Play Store icon must be exactly 512 × 512 pixels.");
+        if (role.value === "feature_graphic" && (dimensions[0] !== 1024 || dimensions[1] !== 500)) throw new Error("The feature graphic must be exactly 1024 × 500 pixels.");
+        if (role.value.includes("screenshot") && Math.min(...dimensions) < 320) throw new Error("Screenshots must be at least 320 pixels on each side.");
         await api(`/apps/${encodeURIComponent(app.id)}/publishing/assets`, {
           method: "POST",
           body: JSON.stringify({ role: role.value, filename: selected.name, mime_type: mime, content_base64: String(dataUrl).split(",")[1] })
@@ -237,7 +243,7 @@
     panel.append(assetList);
     loadPublishingAssets(app, assetList);
     api(`/apps/${encodeURIComponent(app.id)}/publishing`).then(data => {
-      for (const [key, input] of Object.entries(controls)) input.value = data.metadata?.[key] || "";
+      for (const [key, input] of Object.entries(controls)) input.value = data.metadata?.[key] || (key === "title" ? app.name : "");
     }).catch(error => { status.textContent = error.message; });
     return panel;
   }
