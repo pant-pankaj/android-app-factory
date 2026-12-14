@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -18,8 +18,6 @@ from app.settings import settings
 
 router = APIRouter(prefix="/api/apps", tags=["publishing assets"], dependencies=[Depends(require_api_token)])
 
-ROLES = {"app_icon", "feature_graphic", "phone_screenshot", "tablet_screenshot", "other"}
-MIME_EXTENSIONS = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
 MAX_ASSET_BYTES = 15 * 1024 * 1024
 
 
