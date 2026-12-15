@@ -42,6 +42,11 @@ def test_complete_export_accepts_empty_asset_selection() -> None:
     assert request.assets == []
 
 
+def test_client_signing_export_options_are_supported() -> None:
+    request = ExportRequest(assets=["client_signing_package", "signing_pkcs12"])
+    assert request.assets == ["client_signing_package", "signing_pkcs12"]
+
+
 
 def test_visual_asset_filter_includes_android_xml_launcher_icons() -> None:
     from pathlib import PurePosixPath
