@@ -37,7 +37,8 @@ router = APIRouter(prefix="/api/apps", tags=["client exports"], dependencies=[De
 
 EXPORT_OPTIONS = {
     "source_code", "build_artifacts", "signing_keystore", "signing_credentials",
-    "public_certificate", "project_documentation", "visual_assets", "publishing_assets", "build_inventory",
+    "signing_pkcs12", "client_signing_package", "public_certificate", "project_documentation",
+    "visual_assets", "publishing_assets", "build_inventory",
 }
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".gif", ".avif"}
 
@@ -58,7 +59,8 @@ def _is_visual_asset(path: PurePosixPath) -> bool:
 class ExportRequest(BaseModel):
     assets: list[Literal[
         "source_code", "build_artifacts", "signing_keystore", "signing_credentials",
-        "public_certificate", "project_documentation", "visual_assets", "publishing_assets", "build_inventory"
+        "signing_pkcs12", "client_signing_package", "public_certificate", "project_documentation",
+        "visual_assets", "publishing_assets", "build_inventory"
     ]] = Field(default_factory=list)
     passphrase: str | None = Field(default=None, max_length=256)
     complete_package: bool = False
@@ -93,6 +95,70 @@ def _certificate_info(keytool: str, keystore: Path, bundle: dict) -> tuple[bytes
     if pem.returncode != 0 or "BEGIN CERTIFICATE" not in pem.stdout:
         raise ValueError("Unable to export the public signing certificate")
     return pem.stdout.encode("ascii"), details.stdout + details.stderr
+
+
+def _keytool_sha256(keytool: str, keystore: Path, store_password: str,
+                    store_type: str, alias: str) -> str:
+    """Read a certificate fingerprint without putting passwords in process arguments."""
+    env = os.environ.copy()
+    env["AAF_EXPORT_STOREPASS"] = store_password
+    env.pop("JAVA_TOOL_OPTIONS", None)
+    result = subprocess.run(
+        [keytool, "-list", "-v", "-keystore", str(keystore),
+         "-storetype", store_type, "-storepass:env", "AAF_EXPORT_STOREPASS",
+         "-alias", alias],
+        env=env, capture_output=True, text=True, timeout=60, check=False,
+    )
+    if result.returncode != 0 or "PrivateKeyEntry" not in result.stdout:
+        raise ValueError("Unable to verify the exported private-key entry")
+    match = re.search(
+        r"(?im)^\s*SHA-?256(?:\s+digest)?:\s*([0-9A-F:]{32,})",
+        result.stdout,
+    )
+    if not match:
+        match = re.search(r"(?im)SHA256:\s*([0-9A-F:]{32,})", result.stdout)
+    if not match:
+        raise ValueError("Unable to read the exported certificate SHA-256 fingerprint")
+    return match.group(1).replace(":", "").upper()
+
+
+def _convert_jks_to_pkcs12(keytool: str, source: Path, bundle: dict,
+                           destination: Path) -> bytes:
+    """Convert the existing JKS private-key entry; never generate a replacement identity."""
+    env = os.environ.copy()
+    env["AAF_EXPORT_STOREPASS"] = bundle["store_password"]
+    env["AAF_EXPORT_KEYPASS"] = bundle["key_password"]
+    env["AAF_EXPORT_DESTPASS"] = bundle["store_password"]
+    env.pop("JAVA_TOOL_OPTIONS", None)
+    result = subprocess.run(
+        [
+            keytool, "-importkeystore",
+            "-srckeystore", str(source),
+            "-srcstoretype", str(bundle.get("store_type") or "JKS"),
+            "-srcstorepass:env", "AAF_EXPORT_STOREPASS",
+            "-srcalias", bundle["key_alias"],
+            "-srckeypass:env", "AAF_EXPORT_KEYPASS",
+            "-destkeystore", str(destination),
+            "-deststoretype", "PKCS12",
+            "-deststorepass:env", "AAF_EXPORT_DESTPASS",
+            "-destkeypass:env", "AAF_EXPORT_DESTPASS",
+            "-destalias", bundle["key_alias"],
+            "-noprompt",
+        ],
+        env=env, capture_output=True, text=True, timeout=120, check=False,
+    )
+    if result.returncode != 0 or not destination.is_file():
+        raise ValueError("Unable to convert the existing JKS entry to PKCS#12")
+    source_fingerprint = _keytool_sha256(
+        keytool, source, bundle["store_password"],
+        str(bundle.get("store_type") or "JKS"), bundle["key_alias"],
+    )
+    converted_fingerprint = _keytool_sha256(
+        keytool, destination, bundle["store_password"], "PKCS12", bundle["key_alias"],
+    )
+    if source_fingerprint != converted_fingerprint:
+        raise ValueError("PKCS#12 conversion failed certificate fingerprint verification")
+    return destination.read_bytes()
 
 
 def _sanitized_source_archive(source_zip: bytes) -> tuple[bytes, list[str]]:
@@ -249,14 +315,18 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
     project = db.get(AppProject, app_id)
     if project is None:
         raise HTTPException(status_code=404, detail="App not found")
-    selected = set(EXPORT_OPTIONS - {"signing_keystore", "signing_credentials"} if payload.complete_package else payload.assets)
+    selected = set(EXPORT_OPTIONS - {"signing_keystore", "signing_credentials", "signing_pkcs12", "client_signing_package"} if payload.complete_package else payload.assets)
+    if "client_signing_package" in selected:
+        selected.update({"signing_keystore", "signing_credentials", "public_certificate", "project_documentation"})
+    if "signing_pkcs12" in selected:
+        selected.update({"signing_credentials", "public_certificate"})
     if "signing_credentials" in selected:
         selected.add("signing_keystore")
     if not selected:
         raise HTTPException(status_code=422, detail="Select at least one export category")
     if ("source_code" in selected or "visual_assets" in selected) and not project.source_repository:
         raise HTTPException(status_code=409, detail="This app has no source repository")
-    if ({"signing_keystore", "signing_credentials", "public_certificate", "project_documentation"} & selected) and not settings.keystore_master_key_b64:
+    if ({"signing_keystore", "signing_credentials", "signing_pkcs12", "client_signing_package", "public_certificate", "project_documentation"} & selected) and not settings.keystore_master_key_b64:
         raise HTTPException(status_code=503, detail="Keystore vault is not configured")
     root = Path(settings.artifact_root).resolve()
     export_dir = root / "exports"
@@ -265,7 +335,7 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
     github = None
     try:
         bundle = None
-        if {"signing_keystore", "signing_credentials", "public_certificate", "project_documentation"} & selected:
+        if {"signing_keystore", "signing_credentials", "signing_pkcs12", "client_signing_package", "public_certificate", "project_documentation"} & selected:
             vault = KeystoreVault(settings.keystore_vault_root, settings.keystore_master_key_b64)
             raw_bundle = json.loads(vault.retrieve(project.id))
             if not isinstance(raw_bundle, dict) or "keystore_b64" not in raw_bundle:
@@ -283,11 +353,20 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
         jobs = list(db.scalars(select(BuildJob).where(BuildJob.app_id == app_id).order_by(BuildJob.created_at.desc())).all())
         cert_details = None
         pem = None
-        if bundle and ({"public_certificate", "project_documentation"} & selected):
+        jks_bytes = None
+        pkcs12_bytes = None
+        if bundle and ({"signing_keystore", "signing_pkcs12", "public_certificate", "project_documentation"} & selected):
+            jks_bytes = base64.b64decode(bundle["keystore_b64"], validate=True)
             with tempfile.TemporaryDirectory(prefix="aaf-export-") as work:
                 temp_keystore = Path(work) / "client-upload-key.jks"
-                temp_keystore.write_bytes(base64.b64decode(bundle["keystore_b64"], validate=True))
-                pem, cert_details = _certificate_info(settings.keytool_executable, temp_keystore, bundle)
+                temp_keystore.write_bytes(jks_bytes)
+                if {"public_certificate", "project_documentation"} & selected:
+                    pem, cert_details = _certificate_info(settings.keytool_executable, temp_keystore, bundle)
+                if "signing_pkcs12" in selected:
+                    temp_pkcs12 = Path(work) / "client-upload-key.p12"
+                    pkcs12_bytes = _convert_jks_to_pkcs12(
+                        settings.keytool_executable, temp_keystore, bundle, temp_pkcs12
+                    )
 
         with zipfile.ZipFile(
             output_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
@@ -376,21 +455,53 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
                     path = Path(job.artifact_path).resolve()
                     if path.is_relative_to(artifact_root) and path.is_file() and path.suffix.lower() in {".apk", ".aab"}:
                         _add_bytes(archive, f"build-artifacts/{job.build_type}/{job.id}{path.suffix.lower()}", path.read_bytes())
-            if bundle and "signing_keystore" in selected:
-                _add_bytes(archive, "signing/client-upload-key.jks", base64.b64decode(bundle["keystore_b64"], validate=True))
+            if bundle and "signing_keystore" in selected and jks_bytes is not None:
+                _add_bytes(archive, "signing/client-upload-key.jks", jks_bytes)
+            if bundle and "signing_pkcs12" in selected and pkcs12_bytes is not None:
+                _add_bytes(archive, "signing/client-upload-key.p12", pkcs12_bytes)
             if bundle and "signing_credentials" in selected:
                 credentials = (
-                    "ANDROID APP FACTORY — SIGNING CREDENTIALS\n"
-                    "Keep this file confidential. It contains private signing credentials.\n\n"
-                    f"Keystore file: signing/client-upload-key.jks\n"
-                    f"Store type: {bundle.get('store_type', 'JKS')}\n"
-                    f"Key alias: {bundle.get('key_alias', '')}\n"
-                    f"Keystore password: {bundle['store_password']}\n"
-                    f"Key password: {bundle['key_password']}\n"
+                    "ANDROID APP FACTORY — SIGNING CREDENTIALS\\n"
+                    "CONFIDENTIAL: contains private signing credentials.\\n\\n"
+                    f"Application ID: {project.package_id}\\n"
+                    f"JKS keystore file: signing/client-upload-key.jks\\n"
+                    f"JKS store type: {bundle.get('store_type', 'JKS')}\\n"
+                    f"JKS store password: {bundle['store_password']}\\n"
+                    f"JKS key password: {bundle['key_password']}\\n"
+                    f"Key alias: {bundle.get('key_alias', '')}\\n"
+                    + (
+                        "PKCS#12 file: signing/client-upload-key.p12\\n"
+                        f"PKCS#12 store password: {bundle['store_password']}\\n"
+                        f"PKCS#12 key password: {bundle['store_password']}\\n"
+                        "PKCS#12 uses the JKS store password for both store and key protection; original JKS passwords are unchanged.\\n"
+                        if "signing_pkcs12" in selected else ""
+                    )
                 )
                 _add_bytes(archive, "signing/PRIVATE-SIGNING-CREDENTIALS.txt", credentials.encode())
             if pem and "public_certificate" in selected:
                 _add_bytes(archive, "signing/upload-certificate.pem", pem)
+            if bundle and "client_signing_package" in selected:
+                guide = (
+                    "CLIENT SIGNING PACKAGE — FUTURE RELEASES\\n\\n"
+                    f"Application ID: {project.package_id}\\n"
+                    f"Key alias: {bundle.get('key_alias', '')}\\n\\n"
+                    "Default: use client-upload-key.jks with store type JKS and the JKS store password, "
+                    "key password, and alias in PRIVATE-SIGNING-CREDENTIALS.txt.\\n\\n"
+                    "Optional: client-upload-key.p12 is a genuine PKCS#12 conversion of the same key. "
+                    "Its store and key passwords are both the original JKS store password.\\n\\n"
+                    "For every future release, keep the same application ID and signing key, and increase "
+                    "the Android versionCode. Do not regenerate the key. Build the release AAB from the "
+                    "client-owned source project and upload it through the client's own Play Console.\\n\\n"
+                    "Keep the keystore and credentials private and backed up. The ZIP itself is not encrypted.\\n"
+                )
+                _add_bytes(archive, "signing/README-FUTURE-BUILDS.txt", guide.encode())
+                _add_bytes(archive, "signing/signing-config.properties", (
+                    "storeFile=client-upload-key.jks\\n"
+                    "storeType=JKS\\n"
+                    "keyAlias=" + str(bundle.get("key_alias", "")) + "\\n"
+                    "storePassword=<read from PRIVATE-SIGNING-CREDENTIALS.txt>\\n"
+                    "keyPassword=<read from PRIVATE-SIGNING-CREDENTIALS.txt>\\n"
+                ).encode())
             if cert_details and "project_documentation" in selected:
                 _add_bytes(archive, "signing/certificate-details.txt", cert_details.encode())
             if "project_documentation" in selected:
