@@ -68,15 +68,17 @@
     ["visual_assets", "Source repository icons and images", true],
     ["publishing_assets", "Google Play listing metadata, icon, feature graphic and screenshots", true],
     ["build_inventory", "Build history and SHA-256 checksums", true],
-    ["signing_keystore", "Private JKS keystore", false],
-    ["signing_credentials", "Keystore and key passwords (sensitive)", false],
+    ["client_signing_package", "Client signing package — original JKS + passwords + certificate + future-build guide (sensitive)", false],
+    ["signing_keystore", "Original JKS keystore only", false],
+    ["signing_credentials", "Raw JKS store password, key password and alias (sensitive)", false],
+    ["signing_pkcs12", "Optional PKCS#12 conversion (.p12) + its password (sensitive)", false],
     ["public_certificate", "Public PEM certificate", false]
   ];
 
   function createExportPanel(app) {
     const panel = make("section", "export-panel");
     panel.append(make("h3", "", "Client handover export"));
-    panel.append(make("p", "hint", "Choose individual assets or export everything. Standard ZIP is not password-protected. Visual assets include repository images and Android XML launcher-icon resources; real Play Store screenshots must be added to the app repository."));
+    panel.append(make("p", "hint", "Choose individual assets or export everything. The dedicated Client signing package includes the original JKS, its actual passwords and alias, public certificate, and future-build guide. Optional PKCS#12 creates a genuine .p12 conversion and verifies its certificate fingerprint against the original JKS. Signing files are never included in Complete Package unless explicitly selected. Standard ZIP is not password-protected."));
     const options = make("div", "export-options");
     for (const [key, label, checked] of exportOptions) {
       const wrapper = make("label", "export-option");
