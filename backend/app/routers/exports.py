@@ -461,19 +461,19 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
                 _add_bytes(archive, "signing/client-upload-key.p12", pkcs12_bytes)
             if bundle and "signing_credentials" in selected:
                 credentials = (
-                    "ANDROID APP FACTORY — SIGNING CREDENTIALS\\n"
-                    "CONFIDENTIAL: contains private signing credentials.\\n\\n"
-                    f"Application ID: {project.package_id}\\n"
-                    f"JKS keystore file: signing/client-upload-key.jks\\n"
-                    f"JKS store type: {bundle.get('store_type', 'JKS')}\\n"
-                    f"JKS store password: {bundle['store_password']}\\n"
-                    f"JKS key password: {bundle['key_password']}\\n"
-                    f"Key alias: {bundle.get('key_alias', '')}\\n"
+                    "ANDROID APP FACTORY — SIGNING CREDENTIALS\n"
+                    "CONFIDENTIAL: contains private signing credentials.\n\n"
+                    f"Application ID: {project.package_id}\n"
+                    f"JKS keystore file: signing/client-upload-key.jks\n"
+                    f"JKS store type: {bundle.get('store_type', 'JKS')}\n"
+                    f"JKS store password: {bundle['store_password']}\n"
+                    f"JKS key password: {bundle['key_password']}\n"
+                    f"Key alias: {bundle.get('key_alias', '')}\n"
                     + (
-                        "PKCS#12 file: signing/client-upload-key.p12\\n"
-                        f"PKCS#12 store password: {bundle['store_password']}\\n"
-                        f"PKCS#12 key password: {bundle['store_password']}\\n"
-                        "PKCS#12 uses the JKS store password for both store and key protection; original JKS passwords are unchanged.\\n"
+                        "PKCS#12 file: signing/client-upload-key.p12\n"
+                        f"PKCS#12 store password: {bundle['store_password']}\n"
+                        f"PKCS#12 key password: {bundle['store_password']}\n"
+                        "PKCS#12 uses the JKS store password for both store and key protection; original JKS passwords are unchanged.\n"
                         if "signing_pkcs12" in selected else ""
                     )
                 )
@@ -482,25 +482,25 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
                 _add_bytes(archive, "signing/upload-certificate.pem", pem)
             if bundle and "client_signing_package" in selected:
                 guide = (
-                    "CLIENT SIGNING PACKAGE — FUTURE RELEASES\\n\\n"
-                    f"Application ID: {project.package_id}\\n"
-                    f"Key alias: {bundle.get('key_alias', '')}\\n\\n"
+                    "CLIENT SIGNING PACKAGE — FUTURE RELEASES\n\n"
+                    f"Application ID: {project.package_id}\n"
+                    f"Key alias: {bundle.get('key_alias', '')}\n\n"
                     "Default: use client-upload-key.jks with store type JKS and the JKS store password, "
-                    "key password, and alias in PRIVATE-SIGNING-CREDENTIALS.txt.\\n\\n"
+                    "key password, and alias in PRIVATE-SIGNING-CREDENTIALS.txt.\n\n"
                     "Optional: client-upload-key.p12 is a genuine PKCS#12 conversion of the same key. "
-                    "Its store and key passwords are both the original JKS store password.\\n\\n"
+                    "Its store and key passwords are both the original JKS store password.\n\n"
                     "For every future release, keep the same application ID and signing key, and increase "
                     "the Android versionCode. Do not regenerate the key. Build the release AAB from the "
-                    "client-owned source project and upload it through the client's own Play Console.\\n\\n"
-                    "Keep the keystore and credentials private and backed up. The ZIP itself is not encrypted.\\n"
+                    "client-owned source project and upload it through the client's own Play Console.\n\n"
+                    "Keep the keystore and credentials private and backed up. The ZIP itself is not encrypted.\n"
                 )
                 _add_bytes(archive, "signing/README-FUTURE-BUILDS.txt", guide.encode())
                 _add_bytes(archive, "signing/signing-config.properties", (
-                    "storeFile=client-upload-key.jks\\n"
-                    "storeType=JKS\\n"
-                    "keyAlias=" + str(bundle.get("key_alias", "")) + "\\n"
-                    "storePassword=<read from PRIVATE-SIGNING-CREDENTIALS.txt>\\n"
-                    "keyPassword=<read from PRIVATE-SIGNING-CREDENTIALS.txt>\\n"
+                    "storeFile=client-upload-key.jks\n"
+                    "storeType=JKS\n"
+                    "keyAlias=" + str(bundle.get("key_alias", "")) + "\n"
+                    "storePassword=<read from PRIVATE-SIGNING-CREDENTIALS.txt>\n"
+                    "keyPassword=<read from PRIVATE-SIGNING-CREDENTIALS.txt>\n"
                 ).encode())
             if cert_details and "project_documentation" in selected:
                 _add_bytes(archive, "signing/certificate-details.txt", cert_details.encode())
