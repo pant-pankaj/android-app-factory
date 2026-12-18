@@ -44,4 +44,6 @@ The GitHub token must have permission to create private repositories for the aut
 
 Only trusted source repositories should receive signing secrets: Gradle build scripts can execute arbitrary code and read secrets available to the workflow. Release builds are manually dispatched; do not expose signing credentials to pull-request workflows.
 
-See docs/ARCHITECTURE.md, docs/SECURITY.md, docs/GITHUB-ACTIONS-BUILD.md, docs/INTERSERVER-DEPLOYMENT.md, and backend/README.md.
+Production: https://apps.nexoriahome.in/ (see docs/DEPLOY-RUNBOOK.md for updates, backups and rollback).
+
+See docs/ARCHITECTURE.md, docs/SECURITY.md, docs/GITHUB-ACTIONS-BUILD.md, docs/INTERSERVER-DEPLOYMENT.md, docs/DEPLOY-RUNBOOK.md, and backend/README.md.

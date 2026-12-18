@@ -45,7 +45,9 @@ Never copy the GitHub token or vault master key into GitHub source, generated ap
 
 ## Go-live checklist
 
-- [ ] HTTPS and DNS configured.
+Production is live at **https://apps.nexoriahome.in/** (confirmed by the owner on 2026-12-18). Items below are ticked only once confirmed; the rest still need a check on the server. Routine updates, backups and rollback are in [DEPLOY-RUNBOOK.md](DEPLOY-RUNBOOK.md).
+
+- [x] HTTPS and DNS configured (apps.nexoriahome.in).
 - [ ] ADMIN_API_TOKEN and GITHUB_TOKEN configured outside Git.
 - [ ] KEYSTORE_MASTER_KEY_B64 generated and backed up separately.
 - [ ] JDK/keytool installed and tested.
