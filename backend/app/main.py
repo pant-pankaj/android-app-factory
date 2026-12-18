@@ -1,12 +1,11 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from fastapi import FastAPI
 from sqlalchemy import inspect, text
 
-from fastapi import FastAPI
-
-from app.database import Base, engine
 from app import models  # noqa: F401 - registers ORM tables with Base
+from app.database import Base, engine
 from app.routers import apps, exports, job_detail, jobs, publishing
 from app.settings import settings
 

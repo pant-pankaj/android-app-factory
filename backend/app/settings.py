@@ -11,17 +11,8 @@ class Settings(BaseSettings):
     admin_api_token: str = ""
     keystore_master_key_b64: str = ""
     keystore_vault_root: str = "./data/keystores"
-    build_worker_enabled: bool = False
-    build_allowed_repositories: str = ""
-    build_work_root: str = "./data/work"
     artifact_root: str = "./data/artifacts"
-    android_sdk_root: str = ""
-    git_executable: str = "git"
     keytool_executable: str = "keytool"
-    apksigner_executable: str = "apksigner"
-    build_poll_seconds: int = 5
-    build_timeout_seconds: int = 1800
-    build_clone_timeout_seconds: int = 300
 
     # GitHub API token is required for private repo provisioning and stays on InterServer.
     github_token: str = ""

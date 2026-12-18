@@ -41,7 +41,6 @@ Never copy the GitHub token or vault master key into GitHub source, generated ap
 - Run FastAPI under a dedicated least-privilege Windows service account.
 - Give the API access only to required database, vault and artifact directories.
 - Configure log rotation, disk-space monitoring, API process recovery, artifact retention and cleanup.
-- Keep BUILD_WORKER_ENABLED=false; the legacy Windows Android build worker is deprecated.
 
 ## Go-live checklist
 
