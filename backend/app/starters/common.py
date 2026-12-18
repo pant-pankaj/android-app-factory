@@ -1,4 +1,4 @@
-"""Workflow pieces shared by the Flutter and .NET MAUI release workflows.
+"""Workflow pieces shared by the non-native release workflows.
 
 Every technology keeps the same contract the factory relies on:
 - file `.github/workflows/android-build.yml`, triggered by workflow_dispatch with input `build_type`
@@ -6,7 +6,7 @@ Every technology keeps the same contract the factory relies on:
 - one artifact named `android-<build_type>-<run_number>` holding a single signed APK or AAB
 """
 
-HEADER = """name: Android release build
+_HEADER = """name: Android release build
 
 on:
   workflow_dispatch:
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '__JAVA__'
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -46,6 +46,20 @@ jobs:
         run: |
           yes | sdkmanager --licenses > /dev/null
           sdkmanager "platform-tools" "build-tools;35.0.0"
+"""
+
+
+
+def header(java_version: str = "17") -> str:
+    """Workflow start: trigger, checkout, JDK, Android SDK and build tools."""
+    return _HEADER.replace("__JAVA__", java_version)
+
+
+HEADER = header()
+
+NODE_SETUP = """      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
 """
 
 SIGNING_SETUP = """      - name: Validate signing secrets
@@ -112,6 +126,38 @@ VERIFY_AND_UPLOAD = """      - name: Verify APK
       - name: Clean signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/android-upload-key.jks"
+"""
+
+
+def sign_steps(find_apk: str, aab_path: str) -> str:
+    """Steps that sign a release build with the app's own upload key into dist/.
+
+    `find_apk` is a shell command printing the built APK path (debug-signed or unsigned);
+    `aab_path` is the built bundle. Any signature the build tool applied is replaced.
+    """
+    return """      - name: Sign APK
+        if: inputs.build_type == 'apk'
+""" + SIGNING_ENV + """        shell: bash
+        run: |
+          set -euo pipefail
+          APK_IN="$(""" + find_apk + """)"
+          test -s "$APK_IN"
+          BUILD_TOOLS="$(dirname "$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)")"
+          "$BUILD_TOOLS/zipalign" -f -P 16 4 "$APK_IN" "$RUNNER_TEMP/aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign --ks "$AAF_SIGNING_STORE_FILE" --ks-key-alias "$AAF_SIGNING_KEY_ALIAS" \\
+            --ks-pass env:AAF_SIGNING_STORE_PASSWORD --key-pass env:AAF_SIGNING_KEY_PASSWORD \\
+            --out dist/app-release.apk "$RUNNER_TEMP/aligned.apk"
+      - name: Sign AAB
+        if: inputs.build_type == 'aab'
+""" + SIGNING_ENV + """        shell: bash
+        run: |
+          set -euo pipefail
+          cp '""" + aab_path + """' dist/app-release.aab
+          # Remove any debug signature the build applied, then sign with the app's upload key.
+          zip -q -d dist/app-release.aab 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' 'META-INF/MANIFEST.MF' || true
+          jarsigner -keystore "$AAF_SIGNING_STORE_FILE" -storepass:env AAF_SIGNING_STORE_PASSWORD \\
+            -keypass:env AAF_SIGNING_KEY_PASSWORD -sigalg SHA256withRSA -digestalg SHA-256 \\
+            dist/app-release.aab "$AAF_SIGNING_KEY_ALIAS"
 """
 
 

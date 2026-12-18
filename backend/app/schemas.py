@@ -18,7 +18,7 @@ class AppCreate(BaseModel):
     certificate_city: str = Field(min_length=1, max_length=128)
     certificate_state: str = Field(min_length=1, max_length=128)
     certificate_country: str = Field(min_length=2, max_length=2)
-    technology: Literal["native", "flutter", "maui"] = "native"
+    technology: Literal["native", "flutter", "maui", "react_native", "capacitor"] = "native"
     owner_user_id: str | None = Field(default=None, max_length=36)
 
     @field_validator("package_id")

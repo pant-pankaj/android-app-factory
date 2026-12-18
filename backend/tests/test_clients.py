@@ -1,4 +1,5 @@
 import io
+import json
 import zipfile
 from collections.abc import Generator
 
@@ -19,7 +20,7 @@ from app.models import User
 from app.passwords import hash_password
 from app.separation import scan_source
 from app.settings import settings
-from app.starters import TECHNOLOGIES, flutter, maui
+from app.starters import TECHNOLOGIES, capacitor, flutter, maui, react_native
 
 ADMIN_PASSWORD = "admin password 123"
 
@@ -190,3 +191,33 @@ def test_flutter_and_maui_starters_use_the_app_identity() -> None:
     assert "<ApplicationId>com.alice.restaurant</ApplicationId>" in csproj
     assert "<ApplicationTitle>2 Spoons &amp; Co</ApplicationTitle>" in csproj
     assert "namespace App2SpoonsCo;" in csharp["MauiProgram.cs"]
+
+
+def test_react_native_and_capacitor_starters_use_the_app_identity() -> None:
+    expo = react_native.files("com.carol.recipes", "Carol's <Recipes>")
+    config = json.loads(expo["app.json"])["expo"]
+    assert config["android"]["package"] == "com.carol.recipes"
+    assert config["name"] == "Carol's <Recipes>"
+    assert json.loads(expo["package.json"])["name"] == "carol-s-recipes"
+    assert "android/" in expo[".gitignore"]
+    web = capacitor.files("com.dan.gym", "Dan & Sons Gym")
+    assert json.loads(web["capacitor.config.json"]) == {"appId": "com.dan.gym", "appName": "Dan & Sons Gym", "webDir": "www"}
+    assert "<title>Dan &amp; Sons Gym</title>" in web["www/index.html"]
+    assert "android/\n" not in web[".gitignore"]  # a committed android/ folder is kept and built as is
+
+
+@pytest.mark.parametrize("technology", ["react_native", "capacitor", "flutter"])
+def test_generated_android_projects_take_identity_from_repository_variables(technology: str) -> None:
+    steps = yaml.safe_load(TECHNOLOGIES[technology].workflow())["jobs"]["release"]["steps"]
+    prepare = next(step for step in steps if "Android project" in (step.get("name") or ""))
+    assert "AAF_APPLICATION_ID" in prepare["run"]
+    assert "if [[ ! -d android ]]" in prepare["run"]
+
+
+def test_capacitor_builds_with_jdk_21() -> None:
+    from app.starters import java_version
+
+    steps = yaml.safe_load(capacitor.workflow())["jobs"]["release"]["steps"]
+    java = next(step for step in steps if step.get("uses") == "actions/setup-java@v4")
+    assert java["with"]["java-version"] == "21" == java_version("capacitor")
+    assert java_version("native") == java_version("react_native") == "17"

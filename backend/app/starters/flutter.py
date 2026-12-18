@@ -9,7 +9,7 @@ Once a developer commits their own `android/` folder, the workflow leaves it alo
 
 import json
 
-from app.starters.common import HEADER, SIGNING_ENV, SIGNING_SETUP, VERIFY_AND_UPLOAD, identifier
+from app.starters.common import HEADER, SIGNING_SETUP, VERIFY_AND_UPLOAD, identifier, sign_steps
 
 LABEL = "Flutter"
 
@@ -110,24 +110,7 @@ def workflow() -> str:
       - name: Build AAB
         if: inputs.build_type == 'aab'
         run: flutter build appbundle --release
-      - name: Sign APK
-        if: inputs.build_type == 'apk'
-""" + SIGNING_ENV + """        shell: bash
-        run: |
-          set -euo pipefail
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          "$APKSIGNER" sign --ks "$AAF_SIGNING_STORE_FILE" --ks-key-alias "$AAF_SIGNING_KEY_ALIAS" \\
-            --ks-pass env:AAF_SIGNING_STORE_PASSWORD --key-pass env:AAF_SIGNING_KEY_PASSWORD \\
-            --out dist/app-release.apk build/app/outputs/flutter-apk/app-release.apk
-      - name: Sign AAB
-        if: inputs.build_type == 'aab'
-""" + SIGNING_ENV + """        shell: bash
-        run: |
-          set -euo pipefail
-          cp build/app/outputs/bundle/release/app-release.aab dist/app-release.aab
-          # Remove any debug signature Flutter applied, then sign with the app's upload key.
-          zip -q -d dist/app-release.aab 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' 'META-INF/MANIFEST.MF' || true
-          jarsigner -keystore "$AAF_SIGNING_STORE_FILE" -storepass:env AAF_SIGNING_STORE_PASSWORD \\
-            -keypass:env AAF_SIGNING_KEY_PASSWORD -sigalg SHA256withRSA -digestalg SHA-256 \\
-            dist/app-release.aab "$AAF_SIGNING_KEY_ALIAS"
-""" + VERIFY_AND_UPLOAD
+""" + sign_steps(
+    "echo build/app/outputs/flutter-apk/app-release.apk",
+    "build/app/outputs/bundle/release/app-release.aab",
+) + VERIFY_AND_UPLOAD

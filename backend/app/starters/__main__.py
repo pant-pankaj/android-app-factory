@@ -1,6 +1,6 @@
 """Write a starter project and its workflow to a folder (used by the template smoke test).
 
-    python -m app.starters <native|flutter|maui> <package_id> "<App name>" <output_dir>
+    python -m app.starters <technology> <package_id> "<App name>" <output_dir>
 """
 
 import sys

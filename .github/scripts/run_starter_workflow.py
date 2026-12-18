@@ -48,7 +48,8 @@ def main() -> int:
             continue
         print(f"--- run: {name}", flush=True)
         step_env = {**env, **{k: expand(v) for k, v in (step.get("env") or {}).items()}, "GITHUB_ENV": str(github_env)}
-        result = subprocess.run(["bash", "-e", "-c", expand(step["run"])], cwd=project, env=step_env)
+        cwd = Path(project) / step.get("working-directory", ".")
+        result = subprocess.run(["bash", "-e", "-c", expand(step["run"])], cwd=cwd, env=step_env)
         if result.returncode:
             print(f"::error::Step failed: {name}")
             return result.returncode

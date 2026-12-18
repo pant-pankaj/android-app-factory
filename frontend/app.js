@@ -2,7 +2,7 @@
   const tokenKey = "androidFactoryApiToken";
   const userKey = "androidFactoryUser";
   const $ = (id) => document.getElementById(id);
-  const technologyLabels = { native: "Native Android", flutter: "Flutter", maui: ".NET MAUI" };
+  const technologyLabels = { native: "Native Android", flutter: "Flutter", maui: ".NET MAUI", react_native: "React Native", capacitor: "Ionic / Capacitor" };
   const state = { token: sessionStorage.getItem(tokenKey) || "", role: "", users: [], apps: [], page: 1, pageSize: 10, search: "", sort: "newest", expanded: new Set() };
 
   function setConnection(online, label) {
