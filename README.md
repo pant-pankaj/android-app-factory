@@ -12,14 +12,13 @@ A self-hosted web platform for generating, building, signing, and downloading An
 
 ## Implemented
 
-- FastAPI API, authenticated dashboard, persistent app registry and build jobs.
+- FastAPI API, dashboard with username/password logins (accounts created on the server with `python -m app.manage`), persistent app registry and build jobs.
 - Create-app flow provisions a private GitHub repository with a starter Android project when no source repository is supplied.
 - Per-app JKS signing identity creation with required owner/company/department/city/state/country certificate subject fields, RSA-3072 keys, X.509 certificate fingerprints, unique aliases and encrypted server-side custody. The immutable System ID is the app UUID; existing identities are never silently regenerated.
 - GitHub Actions workflow installation and encrypted repository-secret provisioning.
 - APK/AAB workflow dispatch, run-state synchronization, GitHub artifact retrieval and authenticated dashboard downloads.
 - Per-app Google Play listing metadata and publishing-image workspace (icon, feature graphic, phone/tablet screenshots); assets are stored in the InterServer runtime data directory and included in the app-specific handover ZIP.
 - Startup migration for GitHub workflow metadata in existing SQLite databases.
-- Legacy Windows build-worker scaffold retained for reference and disabled.
 
 ## Required InterServer runtime configuration
 
@@ -44,4 +43,6 @@ The GitHub token must have permission to create private repositories for the aut
 
 Only trusted source repositories should receive signing secrets: Gradle build scripts can execute arbitrary code and read secrets available to the workflow. Release builds are manually dispatched; do not expose signing credentials to pull-request workflows.
 
-See docs/ARCHITECTURE.md, docs/SECURITY.md, docs/GITHUB-ACTIONS-BUILD.md, docs/INTERSERVER-DEPLOYMENT.md, and backend/README.md.
+Production: https://apps.nexoriahome.in/ (see docs/DEPLOY-RUNBOOK.md for updates, backups and rollback).
+
+See docs/ARCHITECTURE.md, docs/SECURITY.md, docs/GITHUB-ACTIONS-BUILD.md, docs/INTERSERVER-DEPLOYMENT.md, docs/DEPLOY-RUNBOOK.md, and backend/README.md.

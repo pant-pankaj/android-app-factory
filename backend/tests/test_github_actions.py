@@ -1,6 +1,11 @@
 import pytest
 
-from app.github_actions import GitHubIntegrationError, _starter_project, _workflow_source, repository_name
+from app.github_actions import (
+    GitHubIntegrationError,
+    _starter_project,
+    _workflow_source,
+    repository_name,
+)
 
 
 def test_repository_name_accepts_canonical_github_url() -> None:

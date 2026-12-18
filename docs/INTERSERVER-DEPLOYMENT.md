@@ -32,7 +32,7 @@ Never copy the GitHub token or vault master key into GitHub source, generated ap
 - Proxy /api/* to 127.0.0.1:8080.
 - Preserve the Authorization header.
 - Keep the backend listener private; do not expose port 8080 directly to the internet.
-- The current dashboard uses a single administrator bearer token. Multi-user identity, roles, and per-app ownership are future hardening work.
+- The dashboard signs in with username/password accounts created on the server (`python -m app.manage create-user`); ADMIN_API_TOKEN remains for scripts. All accounts are administrators today; client roles and per-app ownership are future work.
 
 ## Deployment principles
 
@@ -41,11 +41,12 @@ Never copy the GitHub token or vault master key into GitHub source, generated ap
 - Run FastAPI under a dedicated least-privilege Windows service account.
 - Give the API access only to required database, vault and artifact directories.
 - Configure log rotation, disk-space monitoring, API process recovery, artifact retention and cleanup.
-- Keep BUILD_WORKER_ENABLED=false; the legacy Windows Android build worker is deprecated.
 
 ## Go-live checklist
 
-- [ ] HTTPS and DNS configured.
+Production is live at **https://apps.nexoriahome.in/** (confirmed by the owner on 2026-12-18). Items below are ticked only once confirmed; the rest still need a check on the server. Routine updates, backups and rollback are in [DEPLOY-RUNBOOK.md](DEPLOY-RUNBOOK.md).
+
+- [x] HTTPS and DNS configured (apps.nexoriahome.in).
 - [ ] ADMIN_API_TOKEN and GITHUB_TOKEN configured outside Git.
 - [ ] KEYSTORE_MASTER_KEY_B64 generated and backed up separately.
 - [ ] JDK/keytool installed and tested.

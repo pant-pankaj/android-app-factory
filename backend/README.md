@@ -10,7 +10,7 @@
 
 Health check: GET /api/health.
 
-All app and job endpoints require Authorization: Bearer <ADMIN_API_TOKEN>. If the token is not configured, protected endpoints fail closed with HTTP 503.
+All app and job endpoints require Authorization: Bearer <token>, where the token is either ADMIN_API_TOKEN or a session token from POST /api/auth/login (username/password). Create accounts with `python -m app.manage create-user <name>` run from this folder. Without a valid token, protected endpoints return 401.
 
 ## Build lifecycle
 
@@ -24,4 +24,4 @@ All app and job endpoints require Authorization: Bearer <ADMIN_API_TOKEN>. If th
 
 Configure ADMIN_API_TOKEN, KEYSTORE_MASTER_KEY_B64, GITHUB_TOKEN, and persistent database/vault/artifact paths in the protected InterServer environment. The GitHub token must be able to create private repositories, write contents, manage Actions secrets, and dispatch workflows. Never store it in Git or the browser.
 
-The InterServer Windows build worker is deprecated and must remain disabled (BUILD_WORKER_ENABLED=false). All Android compilation and signing happen on GitHub-hosted Actions runners. See docs/GITHUB-ACTIONS-BUILD.md.
+All Android compilation and signing happen on GitHub-hosted Actions runners; InterServer never runs Gradle or the Android SDK. Old BUILD_* worker variables left in an existing .env are ignored. See docs/GITHUB-ACTIONS-BUILD.md.

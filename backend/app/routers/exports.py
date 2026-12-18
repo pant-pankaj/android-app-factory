@@ -13,7 +13,7 @@ import re
 import subprocess
 import tempfile
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Literal
 from uuid import uuid4
@@ -256,7 +256,7 @@ def _handover_document(project: AppProject, bundle: dict, cert_details: str | No
         f"- Description: {project.description or 'Not provided'}",
         f"- Source repository: {project.source_repository or 'Not configured'}",
         f"- Default branch: {project.github_default_branch or 'Not recorded'}",
-        f"- Export generated (UTC): {datetime.now(timezone.utc).isoformat()}",
+        f"- Export generated (UTC): {datetime.now(UTC).isoformat()}",
         "", "## Technology and build configuration", "",
     ]
     if facts:
@@ -373,7 +373,7 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
         ) as archive:
             manifest = {
                 "application": project.name, "package_id": project.package_id, "app_id": project.id,
-                "selected_assets": sorted(selected), "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+                "selected_assets": sorted(selected), "generated_at_utc": datetime.now(UTC).isoformat(),
                 "archive_encryption": "none (standard ZIP for broad compatibility)", "source_repository": project.source_repository,
             }
             _add_bytes(archive, "EXPORT-MANIFEST.json", json.dumps(manifest, indent=2).encode())

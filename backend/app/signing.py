@@ -7,7 +7,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from app.keystore_vault import KeystoreVault, KeystoreVaultError
@@ -96,7 +96,7 @@ def ensure_signing_identity(
                 "keystore_b64": base64.b64encode(key_path.read_bytes()).decode("ascii"),
                 "store_password": store_password, "key_password": key_password,
                 "key_alias": alias, "store_type": "JKS", "certificate_metadata": metadata,
-                "created_at_utc": datetime.now(timezone.utc).isoformat(),
+                "created_at_utc": datetime.now(UTC).isoformat(),
             }
         vault.store(app_id, json.dumps(bundle, separators=(",", ":")).encode("utf-8"))
 

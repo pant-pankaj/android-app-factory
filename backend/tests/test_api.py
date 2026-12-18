@@ -1,6 +1,6 @@
-from collections.abc import Generator
 import base64
 import json
+from collections.abc import Generator
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,13 +8,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.database import Base, get_db
-from app.main import app
-from app.security import require_api_token
 import app.routers.apps as apps_router
 import app.routers.jobs as jobs_router
 import app.routers.publishing as publishing_router
-
+from app.database import Base, get_db
+from app.main import app
+from app.security import require_api_token
 
 CERTIFICATE_FIELDS = {
     "certificate_common_name": "Factory QA",
@@ -215,6 +214,7 @@ def test_store_listing_metadata_and_publishing_assets_are_app_scoped(
 
 def test_store_listing_enforces_google_play_text_limits() -> None:
     from pydantic import ValidationError
+
     from app.routers.publishing import ListingMetadata
 
     with pytest.raises(ValidationError):

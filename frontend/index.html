@@ -24,16 +24,32 @@
     <section class="panel auth-panel" aria-labelledby="authTitle">
       <div class="panel-heading">
         <div><p class="eyebrow">SERVER ACCESS</p><h2 id="authTitle">Connect to your factory</h2></div>
-        <button id="logoutButton" class="button button-quiet" type="button" hidden>Disconnect</button>
+        <button id="logoutButton" class="button button-quiet" type="button" hidden>Sign out</button>
       </div>
       <form id="authForm" class="auth-form">
-        <label for="apiToken">Factory API token</label>
-        <div class="input-row">
-          <input id="apiToken" type="password" autocomplete="current-password" placeholder="Paste the server API token" required>
-          <button class="button button-primary" type="submit">Connect</button>
+        <div class="login-grid">
+          <div>
+            <label for="loginUsername">Username</label>
+            <input id="loginUsername" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          </div>
+          <div>
+            <label for="loginPassword">Password</label>
+            <input id="loginPassword" type="password" autocomplete="current-password" required>
+          </div>
+          <button class="button button-primary" type="submit">Sign in</button>
         </div>
-        <p class="hint">The token stays in this browser tab's session storage and is cleared when the tab session ends.</p>
+        <p class="hint">You stay signed in on this browser tab until you sign out, close the tab, or the session expires.</p>
       </form>
+      <details class="token-login">
+        <summary>Use the server API token instead</summary>
+        <form id="tokenForm" class="auth-form">
+          <label for="apiToken">Factory API token</label>
+          <div class="input-row">
+            <input id="apiToken" type="password" autocomplete="off" placeholder="Paste the server API token" required>
+            <button class="button button-quiet" type="submit">Connect</button>
+          </div>
+        </form>
+      </details>
       <p id="authMessage" class="message" role="status"></p>
     </section>
 

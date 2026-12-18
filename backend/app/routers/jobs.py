@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -95,7 +95,7 @@ def _sync_job(job: BuildJob, db: Session) -> None:
             conclusion = run.get("conclusion")
             if status_value == "in_progress":
                 job.status = "building"
-                job.started_at = job.started_at or datetime.now(timezone.utc)
+                job.started_at = job.started_at or datetime.now(UTC)
             elif status_value == "queued" or status_value == "requested" or status_value == "waiting":
                 job.status = "queued"
             elif status_value == "completed":
@@ -118,7 +118,7 @@ def _sync_job(job: BuildJob, db: Session) -> None:
                 else:
                     job.status = "cancelled" if conclusion == "cancelled" else "failed"
                     job.error_message = f"GitHub Actions concluded: {conclusion or 'unknown'}"
-                job.finished_at = datetime.now(timezone.utc)
+                job.finished_at = datetime.now(UTC)
             db.commit()
         finally:
             github.close()

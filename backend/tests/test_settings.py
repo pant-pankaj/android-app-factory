@@ -1,20 +1,16 @@
 from app.settings import Settings
 
 
-def test_worker_is_disabled_by_default() -> None:
+def test_signing_tool_defaults() -> None:
     config = Settings(_env_file=None)
-    assert config.build_worker_enabled is False
-    assert config.build_allowed_repositories == ""
-
-
-def test_worker_configuration_has_safe_defaults() -> None:
-    config = Settings(_env_file=None)
-    assert config.build_poll_seconds > 0
-    assert config.build_timeout_seconds > 0
-    assert config.build_clone_timeout_seconds > 0
-    assert config.git_executable == "git"
     assert config.keytool_executable == "keytool"
-    assert config.apksigner_executable == "apksigner"
+
+
+def test_legacy_worker_variables_are_ignored(monkeypatch) -> None:
+    monkeypatch.setenv("BUILD_WORKER_ENABLED", "true")
+    monkeypatch.setenv("BUILD_WORK_ROOT", "D:/old/work")
+    config = Settings(_env_file=None)
+    assert not hasattr(config, "build_worker_enabled")
 
 
 def test_github_integration_is_unconfigured_by_default() -> None:

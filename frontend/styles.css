@@ -6,7 +6,7 @@
 h1{margin:0;font-size:clamp(30px,5vw,44px);letter-spacing:-.04em}h2{margin:0;font-size:20px;letter-spacing:-.02em}
 .muted,.hint,.empty,footer{color:#9baac0}.muted{margin:8px 0 0}.connection{font-size:13px;color:#b9c6d8}.dot{width:9px;height:9px;border-radius:50%;background:#64748b}.dot.online{background:#36c98f;box-shadow:0 0 12px #36c98f66}
 .panel{background:#121d2e;border:1px solid #27364b;border-radius:18px;padding:24px;box-shadow:0 16px 40px #0002}.auth-panel{margin-bottom:20px}
-.auth-form{margin-top:20px}.input-row{justify-content:flex-start}.input-row input{flex:1}
+.auth-form{margin-top:20px}.login-grid{display:grid;grid-template-columns:1fr 1fr auto;gap:14px;align-items:end}.login-grid input{width:100%}.token-login{margin-top:16px;font-size:13px;color:#9baac0}.token-login summary{cursor:pointer}.token-login .auth-form{margin-top:12px}.input-row{justify-content:flex-start}.input-row input{flex:1}
 label{display:block;margin:14px 0 7px;color:#c7d3e3;font-size:13px;font-weight:650}
 input,textarea{width:100%;border:1px solid #34465f;border-radius:10px;background:#0b1525;color:#f2f6fb;padding:12px 13px;font:inherit;outline:none}
 input:focus,textarea:focus{border-color:#76a9fa;box-shadow:0 0 0 3px #76a9fa20}
@@ -23,7 +23,7 @@ textarea{resize:vertical}.hint{font-size:12px;margin:9px 0 0}
 .empty{padding:22px 4px;text-align:center;border:1px dashed #34465f;border-radius:12px}
 footer{font-size:12px;margin-top:26px;flex-wrap:wrap}
 [hidden]{display:none!important}
-@media(max-width:760px){.shell{width:min(100% - 24px,600px);padding-top:28px}.content-grid{grid-template-columns:1fr}.panel{padding:19px}.topbar{align-items:flex-start}.connection{font-size:0}.input-row{align-items:stretch;flex-direction:column}.input-row .button{width:100%}}
+@media(max-width:760px){.shell{width:min(100% - 24px,600px);padding-top:28px}.content-grid{grid-template-columns:1fr}.panel{padding:19px}.topbar{align-items:flex-start}.connection{font-size:0}.input-row{align-items:stretch;flex-direction:column}.login-grid{grid-template-columns:1fr}.input-row .button{width:100%}}
 
 .export-panel{margin-top:16px;padding:15px;border:1px solid #334760;border-radius:12px;background:#111f31}
 .export-panel h3{margin:0;font-size:15px}.export-panel .hint{line-height:1.5}

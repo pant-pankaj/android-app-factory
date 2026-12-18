@@ -3,7 +3,12 @@ from __future__ import annotations
 import io
 import zipfile
 
-from app.routers.exports import ExportRequest, _is_visual_asset, _sanitized_source_archive, _source_facts
+from app.routers.exports import (
+    ExportRequest,
+    _is_visual_asset,
+    _sanitized_source_archive,
+    _source_facts,
+)
 
 
 def _source_zip() -> bytes:

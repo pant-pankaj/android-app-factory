@@ -1,13 +1,12 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from fastapi import FastAPI
 from sqlalchemy import inspect, text
 
-from fastapi import FastAPI
-
-from app.database import Base, engine
 from app import models  # noqa: F401 - registers ORM tables with Base
-from app.routers import apps, exports, job_detail, jobs, publishing
+from app.database import Base, engine
+from app.routers import apps, auth, exports, job_detail, jobs, publishing
 from app.settings import settings
 
 
@@ -53,6 +52,7 @@ app = FastAPI(
     docs_url="/api/docs" if settings.app_env != "production" else None,
     redoc_url=None,
 )
+app.include_router(auth.router)
 app.include_router(apps.router)
 app.include_router(exports.router)
 app.include_router(publishing.router)
