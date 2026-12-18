@@ -57,6 +57,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Debug Gradle logging (temporary)
+        if: matrix.technology == 'react_native'
+        run: |
+          mkdir -p ~/.gradle
+          printf 'org.gradle.logging.level=info\norg.gradle.logging.stacktrace=all\n' >> ~/.gradle/gradle.properties
       - name: Create throwaway upload key
         run: |
           keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storetype JKS -alias smoke \
