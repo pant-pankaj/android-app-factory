@@ -1,0 +1,77 @@
+name: Starter templates
+
+# Builds and signs every technology's starter project with a throwaway key, using the
+# same run steps the factory installs into client repositories.
+on:
+  pull_request:
+    paths:
+      - "backend/app/starters/**"
+      - ".github/scripts/run_starter_workflow.py"
+      - ".github/workflows/starter-templates.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        technology: [native, flutter, maui, react_native, capacitor]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install factory backend
+        run: python -m pip install -e "backend[dev]"
+      - name: Generate starter project
+        working-directory: backend
+        run: |
+          python -m app.starters ${{ matrix.technology }} com.factorytest.starter "Starter Smoke Test" "$RUNNER_TEMP/project"
+          echo "JAVA_VERSION=$(python -c 'from app.starters import java_version; print(java_version("${{ matrix.technology }}"))')" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - if: matrix.technology == 'native'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - if: matrix.technology == 'flutter'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - if: matrix.technology == 'maui'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - if: matrix.technology == 'react_native' || matrix.technology == 'capacitor'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Create throwaway upload key
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storetype JKS -alias smoke \
+            -keyalg RSA -keysize 3072 -validity 30 -storepass smoke-store-pass -keypass smoke-store-pass \
+            -dname "CN=Smoke Test, O=Factory CI, C=US"
+          echo "KEYSTORE_B64=$(base64 -w0 "$RUNNER_TEMP/test.jks")" >> "$GITHUB_ENV"
+      - name: Build and sign APK
+        run: >
+          python .github/scripts/run_starter_workflow.py "$RUNNER_TEMP/project" apk
+          AAF_SIGNING_KEYSTORE_BASE64="$KEYSTORE_B64" AAF_SIGNING_STORE_PASSWORD=smoke-store-pass
+          AAF_SIGNING_KEY_PASSWORD=smoke-store-pass AAF_SIGNING_KEY_ALIAS=smoke
+          AAF_APPLICATION_ID=com.factorytest.starter AAF_APP_LABEL="Starter Smoke Test"
+      - name: Build and sign AAB
+        run: >
+          python .github/scripts/run_starter_workflow.py "$RUNNER_TEMP/project" aab
+          AAF_SIGNING_KEYSTORE_BASE64="$KEYSTORE_B64" AAF_SIGNING_STORE_PASSWORD=smoke-store-pass
+          AAF_SIGNING_KEY_PASSWORD=smoke-store-pass AAF_SIGNING_KEY_ALIAS=smoke
+          AAF_APPLICATION_ID=com.factorytest.starter AAF_APP_LABEL="Starter Smoke Test"

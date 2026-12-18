@@ -1,6 +1,7 @@
 import base64
 import json
 from collections.abc import Generator
+from typing import ClassVar
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +14,7 @@ import app.routers.jobs as jobs_router
 import app.routers.publishing as publishing_router
 from app.database import Base, get_db
 from app.main import app
-from app.security import require_api_token
+from app.security import Principal, current_principal, require_api_token
 
 CERTIFICATE_FIELDS = {
     "certificate_common_name": "Factory QA",
@@ -53,8 +54,14 @@ class FakeGitHub:
     def __init__(self, *args, **kwargs):
         pass
 
-    def generate_android_repository(self, name, package_id, description):
+    created: ClassVar[list[dict]] = []
+
+    def generate_android_repository(self, name, package_id, description, technology="native", app_name=None):
+        FakeGitHub.created.append({"package_id": package_id, "technology": technology, "app_name": app_name})
         return f"pant-pankaj/{name}", "main"
+
+    def provision_app_variables(self, *args, **kwargs):
+        return None
 
     def get_repository(self, full_name):
         return {"visibility": "private", "default_branch": "main"}
@@ -99,6 +106,7 @@ def client(monkeypatch) -> Generator[TestClient, None, None]:
     monkeypatch.setattr(jobs_router, "GitHubActions", FakeGitHub)
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[require_api_token] = lambda: "test-admin"
+    app.dependency_overrides[current_principal] = lambda: Principal(username="test-admin", role="admin")
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

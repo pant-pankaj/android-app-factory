@@ -76,7 +76,7 @@ def test_login_session_grants_api_access(client: TestClient, db_factory) -> None
     assert body["username"] == "Pankaj"
     assert body["role"] == "admin"
     assert client.get("/api/apps", headers=bearer(body["token"])).status_code == 200
-    assert client.get("/api/auth/me", headers=bearer(body["token"])).json() == {"username": "Pankaj"}
+    assert client.get("/api/auth/me", headers=bearer(body["token"])).json() == {"username": "Pankaj", "role": "admin"}
     with db_factory() as db:
         stored = db.scalars(select(UserSession)).one()
         assert stored.token_hash == hash_session_token(body["token"])

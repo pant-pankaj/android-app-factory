@@ -11,12 +11,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.access import app_or_404
 from app.database import get_db
-from app.models import AppProject
-from app.security import require_api_token
+from app.security import Principal, current_principal, require_admin
 from app.settings import settings
 
-router = APIRouter(prefix="/api/apps", tags=["publishing assets"], dependencies=[Depends(require_api_token)])
+router = APIRouter(prefix="/api/apps", tags=["publishing assets"])
 
 MAX_ASSET_BYTES = 15 * 1024 * 1024
 
@@ -74,17 +74,19 @@ def _inventory(folder: Path) -> list[dict]:
 
 
 @router.get("/{app_id}/publishing")
-def get_publishing(app_id: str, db: Session = Depends(get_db)) -> dict:
-    if db.get(AppProject, app_id) is None:
-        raise HTTPException(status_code=404, detail="App not found")
+def get_publishing(
+    app_id: str, db: Session = Depends(get_db), principal: Principal = Depends(current_principal)
+) -> dict:
+    app_or_404(db, app_id, principal)
     folder = _app_dir(app_id)
     return {"metadata": _read_metadata(folder), "assets": _inventory(folder)}
 
 
 @router.put("/{app_id}/publishing/metadata")
-def save_metadata(app_id: str, payload: ListingMetadata, db: Session = Depends(get_db)) -> dict:
-    if db.get(AppProject, app_id) is None:
-        raise HTTPException(status_code=404, detail="App not found")
+def save_metadata(app_id: str, payload: ListingMetadata, db: Session = Depends(get_db),
+    principal: Principal = Depends(require_admin),
+) -> dict:
+    app_or_404(db, app_id, principal)
     folder = _app_dir(app_id)
     (folder / "store-listing.json").write_text(
         json.dumps(payload.model_dump(), indent=2, ensure_ascii=False), encoding="utf-8"
@@ -93,9 +95,10 @@ def save_metadata(app_id: str, payload: ListingMetadata, db: Session = Depends(g
 
 
 @router.post("/{app_id}/publishing/assets")
-def upload_asset(app_id: str, payload: AssetUpload, db: Session = Depends(get_db)) -> dict:
-    if db.get(AppProject, app_id) is None:
-        raise HTTPException(status_code=404, detail="App not found")
+def upload_asset(app_id: str, payload: AssetUpload, db: Session = Depends(get_db),
+    principal: Principal = Depends(require_admin),
+) -> dict:
+    app_or_404(db, app_id, principal)
     try:
         content = base64.b64decode(payload.content_base64, validate=True)
     except ValueError as exc:
@@ -118,9 +121,10 @@ def upload_asset(app_id: str, payload: AssetUpload, db: Session = Depends(get_db
 
 
 @router.delete("/{app_id}/publishing/assets/{asset_id}")
-def delete_asset(app_id: str, asset_id: str, db: Session = Depends(get_db)) -> dict:
-    if db.get(AppProject, app_id) is None:
-        raise HTTPException(status_code=404, detail="App not found")
+def delete_asset(app_id: str, asset_id: str, db: Session = Depends(get_db),
+    principal: Principal = Depends(require_admin),
+) -> dict:
+    app_or_404(db, app_id, principal)
     if Path(asset_id).name != asset_id or "__" not in asset_id:
         raise HTTPException(status_code=400, detail="Invalid asset identifier")
     target = _app_dir(app_id) / asset_id

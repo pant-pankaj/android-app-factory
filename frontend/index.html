@@ -53,11 +53,38 @@
       <p id="authMessage" class="message" role="status"></p>
     </section>
 
+    <section id="clientsPanel" class="panel clients-panel" aria-labelledby="clientsTitle" hidden>
+      <div class="panel-heading">
+        <div><p class="eyebrow">CLIENT ACCOUNTS</p><h2 id="clientsTitle">Clients</h2></div>
+      </div>
+      <p class="hint">Each client signs in with their own username and password and only sees the apps you assign to them.</p>
+      <form id="clientForm" class="client-form">
+        <div><label for="clientDisplayName">Client name</label><input id="clientDisplayName" name="display_name" maxlength="120" placeholder="Alice's Restaurant" required></div>
+        <div><label for="clientUsername">Username</label><input id="clientUsername" name="username" minlength="3" maxlength="64" pattern="[A-Za-z0-9._-]+" autocapitalize="none" spellcheck="false" placeholder="alice" required></div>
+        <div><label for="clientPassword">Password (12+ characters)</label><input id="clientPassword" name="password" type="password" minlength="12" autocomplete="new-password" required></div>
+        <button class="button button-primary" type="submit">Add client</button>
+      </form>
+      <p id="clientMessage" class="message" role="status"></p>
+      <div id="clientsList" class="clients-list"></div>
+    </section>
+
     <section class="content-grid">
-      <section class="panel" aria-labelledby="createTitle">
+      <section id="createPanel" class="panel" aria-labelledby="createTitle">
         <p class="eyebrow">PROJECT REGISTRY</p>
-        <h2 id="createTitle">Register an Android app</h2>
+        <h2 id="createTitle">Create an Android app</h2>
         <form id="createAppForm" class="stack-form">
+          <label for="appTechnology">Technology</label>
+          <select id="appTechnology" name="technology" required>
+            <option value="native">Native Android (Kotlin/Java)</option>
+            <option value="flutter">Flutter</option>
+            <option value="maui">.NET MAUI</option>
+            <option value="react_native">React Native (Expo)</option>
+            <option value="capacitor">Ionic / Capacitor</option>
+          </select>
+          <label for="appOwner">Client</label>
+          <select id="appOwner" name="owner_user_id">
+            <option value="">No client yet (only admins can see it)</option>
+          </select>
           <label for="appName">App name</label>
           <input id="appName" name="name" maxlength="120" placeholder="My Android App" required>
           <label for="packageId">Android application ID</label>

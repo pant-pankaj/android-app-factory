@@ -26,14 +26,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
+from app.access import app_or_404
 from app.database import get_db
 from app.github_actions import GitHubActions, GitHubIntegrationError, repository_name
 from app.keystore_vault import KeystoreVault, KeystoreVaultError
 from app.models import AppProject, BuildJob
-from app.security import require_api_token
+from app.security import Principal, current_principal, require_admin
+from app.separation import compare_with_other_apps, owner_identifiers, scan_source
 from app.settings import settings
 
-router = APIRouter(prefix="/api/apps", tags=["client exports"], dependencies=[Depends(require_api_token)])
+router = APIRouter(prefix="/api/apps", tags=["client exports"])
 
 EXPORT_OPTIONS = {
     "source_code", "build_artifacts", "signing_keystore", "signing_credentials",
@@ -311,10 +313,11 @@ def _handover_document(project: AppProject, bundle: dict, cert_details: str | No
 
 
 @router.post("/{app_id}/export")
-def export_client_package(app_id: str, payload: ExportRequest, db: Session = Depends(get_db)) -> FileResponse:
-    project = db.get(AppProject, app_id)
-    if project is None:
-        raise HTTPException(status_code=404, detail="App not found")
+def export_client_package(
+    app_id: str, payload: ExportRequest, db: Session = Depends(get_db),
+    principal: Principal = Depends(current_principal),
+) -> FileResponse:
+    project = app_or_404(db, app_id, principal)
     selected = set(EXPORT_OPTIONS - {"signing_keystore", "signing_credentials", "signing_pkcs12", "client_signing_package"} if payload.complete_package else payload.assets)
     if "client_signing_package" in selected:
         selected.update({"signing_keystore", "signing_credentials", "public_certificate", "project_documentation"})
@@ -545,3 +548,35 @@ def export_client_package(app_id: str, payload: ExportRequest, db: Session = Dep
         output_path, media_type="application/zip", filename=filename,
         background=BackgroundTask(lambda: output_path.unlink(missing_ok=True)),
     )
+
+
+@router.get("/{app_id}/separation-check")
+def separation_check(
+    app_id: str, db: Session = Depends(get_db), principal: Principal = Depends(require_admin)
+) -> dict:
+    """Run before exporting: does this app carry your details or another client's?"""
+    project = app_or_404(db, app_id, principal)
+    findings = compare_with_other_apps(db, project)
+    identifiers = owner_identifiers()
+    scanned = 0
+    if project.source_repository and identifiers:
+        github = GitHubActions()
+        try:
+            source_zip = github.download_source_archive(
+                repository_name(project.source_repository), project.github_default_branch or "main"
+            )
+        except GitHubIntegrationError as exc:
+            raise HTTPException(status_code=502, detail=f"Could not download the source to scan: {exc}") from exc
+        finally:
+            github.close()
+        source_findings, scanned = scan_source(source_zip, identifiers)
+        findings.extend(source_findings)
+    notes = []
+    if not identifiers:
+        notes.append(
+            "Add FACTORY_OWNER_IDENTIFIERS (your email, domain, name) to the server settings "
+            "to also scan the app's code for your personal details."
+        )
+    if not project.owner_user_id:
+        notes.append("This app is not assigned to a client yet.")
+    return {"findings": findings, "notes": notes, "files_scanned": scanned, "ok": not findings}

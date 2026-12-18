@@ -31,10 +31,23 @@ class AppProject(Base):
     certificate_serial_number: Mapped[str | None] = mapped_column(String(128), nullable=True)
     certificate_validity_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     github_default_branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # "native", "flutter" or "maui"; NULL on apps created before technologies existed (= native).
+    technology: Mapped[str | None] = mapped_column(String(24), nullable=True, default="native")
+    # Client account that owns this app; NULL = visible to administrators only.
+    owner_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
     jobs: Mapped[list["BuildJob"]] = relationship(back_populates="app", cascade="all, delete-orphan")
+    owner: Mapped["User | None"] = relationship(foreign_keys=[owner_user_id], lazy="joined")
+
+    @property
+    def owner_username(self) -> str | None:
+        return self.owner.username if self.owner else None
+
+    @property
+    def owner_display_name(self) -> str | None:
+        return (self.owner.display_name or self.owner.username) if self.owner else None
 
 
 class BuildJob(Base):
@@ -60,7 +73,7 @@ class BuildJob(Base):
 
 
 class User(Base):
-    """Dashboard login account. Roles: "admin" today; client roles can be added later."""
+    """Dashboard login account. Role "admin" manages everything; "client" sees only their own apps."""
 
     __tablename__ = "users"
 
@@ -68,6 +81,7 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(24), default="admin", nullable=False)
+    display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

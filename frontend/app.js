@@ -2,7 +2,8 @@
   const tokenKey = "androidFactoryApiToken";
   const userKey = "androidFactoryUser";
   const $ = (id) => document.getElementById(id);
-  const state = { token: sessionStorage.getItem(tokenKey) || "", apps: [], page: 1, pageSize: 10, search: "", sort: "newest", expanded: new Set() };
+  const technologyLabels = { native: "Native Android", flutter: "Flutter", maui: ".NET MAUI", react_native: "React Native", capacitor: "Ionic / Capacitor" };
+  const state = { token: sessionStorage.getItem(tokenKey) || "", role: "", users: [], apps: [], page: 1, pageSize: 10, search: "", sort: "newest", expanded: new Set() };
 
   function setConnection(online, label) {
     $("connectionDot").classList.toggle("online", online);
@@ -102,17 +103,55 @@
     });
     completeButton.addEventListener("click", () => exportClientPackage(app, [], true, completeButton));
     actions.append(selectedButton, completeButton);
+    if (isAdmin()) {
+      const checkButton = make("button", "button button-quiet", "Run separation check");
+      checkButton.type = "button";
+      checkButton.addEventListener("click", () => runSeparationCheck(app, panel, checkButton));
+      actions.prepend(checkButton);
+    }
     panel.append(actions);
+    panel.append(make("div", "check-area"));
     const status = make("p", "message", "");
     status.setAttribute("role", "status");
     panel.append(status);
     return panel;
   }
 
+  async function runSeparationCheck(app, panel, button) {
+    const area = panel.querySelector(".check-area");
+    setButtonLoading(button, true, "Checking…");
+    try {
+      const result = await api(`/apps/${encodeURIComponent(app.id)}/separation-check`);
+      const box = make("div", "check-results");
+      box.append(make("strong", "", result.ok ? "Separation check passed" : "Separation check found issues"));
+      const list = make("ul");
+      if (result.ok) list.append(make("li", "ok", `Nothing ties this app to you or to another client${result.files_scanned ? ` (${result.files_scanned} source files scanned)` : ""}.`));
+      for (const finding of result.findings) list.append(make("li", finding.level, finding.message));
+      for (const note of result.notes) list.append(make("li", "", note));
+      box.append(list);
+      area.replaceChildren(box);
+      panel.dataset.checked = result.ok ? "passed" : "issues";
+      return result;
+    } catch (error) {
+      area.replaceChildren(make("p", "message", error.message));
+      return null;
+    } finally {
+      setButtonLoading(button, false);
+    }
+  }
+
   async function exportClientPackage(app, assets, completePackage, button) {
     if (!completePackage && !assets.length) {
       message("createMessage", "Select at least one export item.");
       return;
+    }
+    const exportPanel = button.closest(".export-panel");
+    if (isAdmin() && !exportPanel.dataset.checked) {
+      const result = await runSeparationCheck(app, exportPanel, button);
+      if (result && !result.ok) {
+        exportPanel.querySelector(".message").textContent = "Review the issues above. Click the export button again to export anyway.";
+        return;
+      }
     }
     setButtonLoading(button, true, "Preparing ZIP…");
     const panel = button.closest(".export-panel");
@@ -306,7 +345,7 @@
     root.replaceChildren();
     const query = state.search.trim().toLowerCase();
     let filtered = state.apps.filter(app =>
-      !query || [app.name, app.package_id, app.description, app.source_repository]
+      !query || [app.name, app.package_id, app.description, app.source_repository, app.owner_display_name, technologyLabels[app.technology]]
         .some(value => String(value || "").toLowerCase().includes(query))
     );
     filtered.sort((a, b) => state.sort === "name" ? a.name.localeCompare(b.name)
@@ -331,7 +370,10 @@
       details.open = state.expanded.has(app.id);
       const summary = make("summary", "app-summary");
       const summaryIdentity = make("div", "app-summary-identity");
-      summaryIdentity.append(make("div", "app-name", app.name), make("div", "package", app.package_id));
+      const nameLine = make("div", "app-name", app.name);
+      nameLine.append(make("span", "badge tech", technologyLabels[app.technology] || "Native Android"));
+      if (isAdmin()) nameLine.append(make("span", app.owner_display_name ? "badge owner" : "badge", app.owner_display_name || "No client"));
+      summaryIdentity.append(nameLine, make("div", "package", app.package_id));
       const summaryMeta = make("div", "app-summary-meta");
       summaryMeta.append(make("span", "status", "Registered"), make("span", "expand-hint", details.open ? "Hide details" : "View details"));
       summary.append(summaryIdentity, summaryMeta);
@@ -340,6 +382,23 @@
       const identityPanel = make("div", "identity-profile");
       identityPanel.append(make("h4", "", "Application & signing identity"));
       identityPanel.append(make("p", "package", `System ID: ${app.id}`));
+      identityPanel.append(make("p", "package", `Technology: ${technologyLabels[app.technology] || "Native Android"}`));
+      if (isAdmin()) {
+        const ownerRow = make("label", "package owner-row", "Client: ");
+        const ownerSelect = make("select");
+        ownerSelect.append(Object.assign(make("option", "", "No client (admins only)"), { value: "" }));
+        clientOptions(ownerSelect, app.owner_user_id);
+        ownerSelect.addEventListener("change", async () => {
+          try {
+            const updated = await api(`/apps/${encodeURIComponent(app.id)}/owner`, { method: "PUT", body: JSON.stringify({ owner_user_id: ownerSelect.value || null }) });
+            Object.assign(app, updated);
+            message("createMessage", `${app.name} is now assigned to ${updated.owner_display_name || "no client"}.`, true);
+            renderApps(); loadUsers();
+          } catch (error) { message("createMessage", error.message); }
+        });
+        ownerRow.append(ownerSelect);
+        identityPanel.append(ownerRow);
+      }
       identityPanel.append(make("p", "package", `Certificate owner: ${app.certificate_common_name || "Not recorded"} · ${app.certificate_organization || ""}`));
       identityPanel.append(make("p", "package", `Department: ${app.certificate_organizational_unit || "Not recorded"}`));
       identityPanel.append(make("p", "package", `Location: ${[app.certificate_city, app.certificate_state, app.certificate_country].filter(Boolean).join(", ") || "Not recorded"}`));
@@ -356,7 +415,7 @@
       apk.addEventListener("click", () => queueBuild(app.id, "apk", apk));
       aab.addEventListener("click", () => queueBuild(app.id, "aab", aab));
       actions.append(apk, aab);
-      body.append(actions);
+      if (isAdmin()) body.append(actions);
       const jobArea = make("div", "jobs-area");
       jobArea.dataset.appId = app.id;
       body.append(jobArea);
@@ -366,7 +425,7 @@
           state.expanded.add(app.id);
           const target = details.querySelector(".jobs-area");
           if (target) loadJobs(app, target);
-          if (!details.querySelector(".publishing-panel")) body.append(createPublishingPanel(app));
+          if (isAdmin() && !details.querySelector(".publishing-panel")) body.append(createPublishingPanel(app));
           if (!details.querySelector(".export-panel")) body.append(createExportPanel(app));
         } else state.expanded.delete(app.id);
         const hint = details.querySelector(".expand-hint");
@@ -374,7 +433,7 @@
       });
       card.append(details);
       root.append(card);
-      if (details.open) { loadJobs(app, jobArea); body.append(createPublishingPanel(app), createExportPanel(app)); }
+      if (details.open) { loadJobs(app, jobArea); if (isAdmin()) body.append(createPublishingPanel(app)); body.append(createExportPanel(app)); }
     }
   }
 
@@ -386,14 +445,14 @@
   $("nextPage").addEventListener("click", () => { state.page += 1; renderApps(); });
   $("expandAllButton").addEventListener("click", () => {
     const query = state.search.trim().toLowerCase();
-    let matches = state.apps.filter(app => !query || [app.name, app.package_id, app.description, app.source_repository].some(value => String(value || "").toLowerCase().includes(query)));
+    let matches = state.apps.filter(app => !query || [app.name, app.package_id, app.description, app.source_repository, app.owner_display_name, technologyLabels[app.technology]].some(value => String(value || "").toLowerCase().includes(query)));
     matches.sort((a,b) => state.sort === "name" ? a.name.localeCompare(b.name) : state.sort === "oldest" ? new Date(a.created_at)-new Date(b.created_at) : new Date(b.created_at)-new Date(a.created_at));
     matches.slice((state.page-1)*state.pageSize, state.page*state.pageSize).forEach(app => state.expanded.add(app.id));
     renderApps();
   });
   $("collapseAllButton").addEventListener("click", () => {
     const query = state.search.trim().toLowerCase();
-    state.apps.filter(app => !query || [app.name, app.package_id, app.description, app.source_repository].some(value => String(value || "").toLowerCase().includes(query))).forEach(app => state.expanded.delete(app.id));
+    state.apps.filter(app => !query || [app.name, app.package_id, app.description, app.source_repository, app.owner_display_name, technologyLabels[app.technology]].some(value => String(value || "").toLowerCase().includes(query))).forEach(app => state.expanded.delete(app.id));
     renderApps();
   });
 
@@ -491,10 +550,90 @@
     }
   }
 
+  const isAdmin = () => state.role === "admin";
+
+  function applyRole() {
+    $("createPanel").hidden = !isAdmin();
+    $("clientsPanel").hidden = !isAdmin();
+    document.querySelector(".content-grid").classList.toggle("single", !isAdmin());
+  }
+
+  function clientOptions(select, selected) {
+    const keep = select.querySelector('option[value=""]');
+    select.replaceChildren(keep);
+    for (const user of state.users.filter(u => u.role === "client")) {
+      const option = make("option", "", `${user.display_name || user.username} (${user.username})${user.is_active ? "" : " · disabled"}`);
+      option.value = user.id;
+      option.selected = user.id === selected;
+      select.append(option);
+    }
+  }
+
+  async function loadUsers() {
+    if (!isAdmin()) return;
+    state.users = await api("/users");
+    clientOptions($("appOwner"), $("appOwner").value);
+    renderApps();  // refresh each app's client picker
+    const list = $("clientsList");
+    list.replaceChildren();
+    const clients = state.users.filter(u => u.role === "client");
+    if (!clients.length) { list.append(make("p", "hint", "No clients yet. Add one above, then pick them when you create an app.")); return; }
+    for (const user of clients) {
+      const row = make("div", "client-row");
+      const count = state.apps.filter(a => a.owner_user_id === user.id).length;
+      const name = make("span", "client-name", user.display_name || user.username);
+      if (!user.is_active) name.append(make("span", "badge off", "disabled"));
+      row.append(name, make("span", "client-meta", `username: ${user.username} · ${count} app${count === 1 ? "" : "s"} · last sign-in: ${user.last_login_at ? new Date(user.last_login_at).toLocaleString() : "never"}`));
+      const toggle = make("button", "button button-quiet", user.is_active ? "Disable" : "Enable");
+      toggle.type = "button";
+      toggle.addEventListener("click", async () => {
+        try { await api(`/users/${encodeURIComponent(user.id)}`, { method: "PATCH", body: JSON.stringify({ is_active: !user.is_active }) }); await loadUsers(); }
+        catch (error) { message("clientMessage", error.message); }
+      });
+      const password = make("input");
+      password.type = "password"; password.minLength = 12; password.placeholder = "New password"; password.autocomplete = "new-password";
+      const reset = make("button", "button button-quiet", "Set password");
+      reset.type = "button";
+      reset.addEventListener("click", async () => {
+        if (password.value.length < 12) { message("clientMessage", "Passwords need at least 12 characters."); return; }
+        try {
+          await api(`/users/${encodeURIComponent(user.id)}`, { method: "PATCH", body: JSON.stringify({ password: password.value }) });
+          password.value = "";
+          message("clientMessage", `Password changed for ${user.display_name || user.username}. They were signed out everywhere.`, true);
+        } catch (error) { message("clientMessage", error.message); }
+      });
+      row.append(password, reset, toggle);
+      list.append(row);
+    }
+  }
+
+  $("clientForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const payload = Object.fromEntries(new FormData(formElement).entries());
+    const button = formElement.querySelector('button[type="submit"]');
+    setButtonLoading(button, true, "Adding…");
+    try {
+      const user = await api("/users", { method: "POST", body: JSON.stringify(payload) });
+      formElement.reset();
+      message("clientMessage", `Client ${user.display_name || user.username} added. Share the username and password with them privately.`, true);
+      await loadUsers();
+      $("appOwner").value = user.id;
+    } catch (error) {
+      message("clientMessage", error.message);
+    } finally {
+      setButtonLoading(button, false);
+    }
+  });
+
   async function connectWith(token, label) {
     state.token = token;
     try {
+      const me = await api("/auth/me");
+      state.role = me.role;
+      applyRole();
       await loadApps();
+      await loadUsers();
       sessionStorage.setItem(tokenKey, token);
       if (label) sessionStorage.setItem(userKey, label); else sessionStorage.removeItem(userKey);
       setConnection(true, label ? `Signed in as ${label}` : "Connected");
@@ -540,6 +679,10 @@
     if (state.token) fetch("/api/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${state.token}` } }).catch(() => {});
     state.token = "";
     state.apps = [];
+    state.users = [];
+    state.role = "";
+    applyRole();
+    $("createPanel").hidden = false;
     sessionStorage.removeItem(tokenKey);
     sessionStorage.removeItem(userKey);
     $("appsList").replaceChildren(make("p", "empty", "Sign in to load your apps."));
@@ -553,7 +696,7 @@
     const form = new FormData(formElement);
     const payload = Object.fromEntries(form.entries());
     const submitButton = formElement.querySelector('button[type="submit"]');
-    for (const key of ["description", "source_repository"]) if (!payload[key]) delete payload[key];
+    for (const key of ["description", "source_repository", "owner_user_id"]) if (!payload[key]) delete payload[key];
     setButtonLoading(submitButton, true, "Creating app & signing identity…");
     try {
       await api("/apps", { method: "POST", body: JSON.stringify(payload) });
@@ -576,7 +719,8 @@
   });
 
   if (state.token) {
-    connectWith(state.token, sessionStorage.getItem(userKey) || "").catch((error) => message("authMessage", error.message));
+    // A token saved by an older dashboard or an expired session: clear it quietly and show the sign-in form.
+    connectWith(state.token, sessionStorage.getItem(userKey) || "").catch(() => message("authMessage", "Please sign in."));
   } else {
     setConnection(false, "Not connected");
   }

@@ -5,25 +5,26 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.access import app_or_404
 from app.database import get_db
 from app.github_actions import GitHubActions, GitHubIntegrationError, repository_name
-from app.models import AppProject, BuildJob
+from app.models import BuildJob
 from app.schemas import BuildJobCreate, BuildJobRead
-from app.security import require_api_token
+from app.security import Principal, current_principal, require_admin
 from app.settings import settings
 
 router = APIRouter(
     prefix="/api/apps/{app_id}/jobs",
     tags=["build jobs"],
-    dependencies=[Depends(require_api_token)],
 )
 
 
 @router.post("", response_model=BuildJobRead, status_code=status.HTTP_202_ACCEPTED)
-def enqueue_build(app_id: str, payload: BuildJobCreate, db: Session = Depends(get_db)) -> BuildJob:
-    project = db.get(AppProject, app_id)
-    if project is None:
-        raise HTTPException(status_code=404, detail="App not found")
+def enqueue_build(
+    app_id: str, payload: BuildJobCreate, db: Session = Depends(get_db),
+    principal: Principal = Depends(require_admin),
+) -> BuildJob:
+    project = app_or_404(db, app_id, principal)
     if not project.source_repository:
         raise HTTPException(status_code=409, detail="App has no GitHub source repository")
     task = "assembleRelease" if payload.build_type == "apk" else "bundleRelease"
@@ -53,9 +54,10 @@ def enqueue_build(app_id: str, payload: BuildJobCreate, db: Session = Depends(ge
 
 
 @router.get("", response_model=list[BuildJobRead])
-def list_jobs(app_id: str, db: Session = Depends(get_db)) -> list[BuildJob]:
-    if db.get(AppProject, app_id) is None:
-        raise HTTPException(status_code=404, detail="App not found")
+def list_jobs(
+    app_id: str, db: Session = Depends(get_db), principal: Principal = Depends(current_principal)
+) -> list[BuildJob]:
+    app_or_404(db, app_id, principal)
     jobs = list(
         db.scalars(
             select(BuildJob).where(BuildJob.app_id == app_id).order_by(BuildJob.created_at.desc())

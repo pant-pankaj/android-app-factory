@@ -5,25 +5,27 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.access import app_or_404, visible_apps
 from app.database import get_db
 from app.github_actions import GitHubActions, GitHubIntegrationError, repository_name
 from app.keystore_vault import KeystoreVault
-from app.models import AppProject
-from app.schemas import AppCreate, AppRead
-from app.security import require_api_token
+from app.models import AppProject, User
+from app.schemas import AppCreate, AppRead, OwnerAssign
+from app.security import Principal, current_principal, require_admin
 from app.settings import settings
 from app.signing import SigningError, ensure_signing_identity
 
-router = APIRouter(prefix="/api/apps", tags=["apps"], dependencies=[Depends(require_api_token)])
+router = APIRouter(prefix="/api/apps", tags=["apps"])
 
 
 @router.get("", response_model=list[AppRead])
-def list_apps(db: Session = Depends(get_db)) -> list[AppProject]:
-    return list(db.scalars(select(AppProject).order_by(AppProject.created_at.desc())).all())
+def list_apps(
+    db: Session = Depends(get_db), principal: Principal = Depends(current_principal)
+) -> list[AppProject]:
+    return list(db.scalars(visible_apps(principal).order_by(AppProject.created_at.desc())).unique().all())
 
 
 def _repository_slug(name: str) -> str:
@@ -32,7 +34,13 @@ def _repository_slug(name: str) -> str:
 
 
 @router.post("", response_model=AppRead, status_code=status.HTTP_201_CREATED)
-def create_app(payload: AppCreate, db: Session = Depends(get_db)) -> AppProject:
+def create_app(
+    payload: AppCreate, db: Session = Depends(get_db), _: Principal = Depends(require_admin)
+) -> AppProject:
+    if payload.owner_user_id:
+        owner = db.get(User, payload.owner_user_id)
+        if owner is None or owner.role != "client":
+            raise HTTPException(status_code=422, detail="Choose an existing client account")
     if not settings.keystore_master_key_b64:
         raise HTTPException(status_code=503, detail="KEYSTORE_MASTER_KEY_B64 is not configured on the factory server")
     project = AppProject(**payload.model_dump())
@@ -71,11 +79,14 @@ def create_app(payload: AppCreate, db: Session = Depends(get_db)) -> AppProject:
             else:
                 repo_name = _repository_slug(payload.name)
                 full_name, branch = github.generate_android_repository(
-                    repo_name, payload.package_id, payload.description or payload.name
+                    repo_name, payload.package_id, payload.description or payload.name,
+                    technology=payload.technology, app_name=payload.name,
                 )
                 project.source_repository = f"https://github.com/{full_name}"
-            github.install_workflow(repository_name(project.source_repository), branch)
-            github.provision_secrets(repository_name(project.source_repository), signing)
+            full_name = repository_name(project.source_repository)
+            github.install_workflow(full_name, branch, payload.technology)
+            github.provision_app_variables(full_name, payload.package_id, payload.name)
+            github.provision_secrets(full_name, signing)
         finally:
             github.close()
         project.github_default_branch = branch
@@ -92,8 +103,24 @@ def create_app(payload: AppCreate, db: Session = Depends(get_db)) -> AppProject:
 
 
 @router.get("/{app_id}", response_model=AppRead)
-def get_app(app_id: str, db: Session = Depends(get_db)) -> AppProject:
-    project = db.get(AppProject, app_id)
-    if project is None:
-        raise HTTPException(status_code=404, detail="App not found")
+def get_app(
+    app_id: str, db: Session = Depends(get_db), principal: Principal = Depends(current_principal)
+) -> AppProject:
+    return app_or_404(db, app_id, principal)
+
+
+@router.put("/{app_id}/owner", response_model=AppRead)
+def assign_owner(
+    app_id: str, payload: OwnerAssign, db: Session = Depends(get_db),
+    principal: Principal = Depends(require_admin),
+) -> AppProject:
+    """Assign an existing app to a client account (or back to administrators only)."""
+    project = app_or_404(db, app_id, principal)
+    if payload.owner_user_id:
+        owner = db.get(User, payload.owner_user_id)
+        if owner is None or owner.role != "client":
+            raise HTTPException(status_code=422, detail="Choose an existing client account")
+    project.owner_user_id = payload.owner_user_id
+    db.commit()
+    db.refresh(project)
     return project

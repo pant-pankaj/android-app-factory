@@ -2,7 +2,7 @@
 
 Production: **https://apps.nexoriahome.in/** on the InterServer Windows Server 2022 machine.
 
-This runbook covers routine updates, rollback, backups and health checks. For first-time setup and the go-live checklist, see [INTERSERVER-DEPLOYMENT.md](INTERSERVER-DEPLOYMENT.md). Never edit source on the server; every change goes through a reviewed PR on GitHub first.
+This runbook covers routine updates, logins, backups, rollback and troubleshooting. For first-time setup and the go-live checklist, see [INTERSERVER-DEPLOYMENT.md](INTERSERVER-DEPLOYMENT.md). Never edit source on the server; every change goes through a reviewed PR on GitHub first.
 
 ## Server layout
 
@@ -10,167 +10,131 @@ Confirmed on the production server on 2026-12-18:
 
 | What | Where |
 | --- | --- |
-| Install folder | `C:\Apps\AndroidAppFactory` |
+| Code (plain copy of the repo, **not** a Git checkout) | `C:\Apps\AndroidAppFactory\source` (`backend\`, `frontend\`) |
 | Python virtualenv | `C:\Apps\AndroidAppFactory\venv` |
-| API process | `venv\Scripts\python.exe -m uvicorn app.main:app`, started from the folder that contains `app\` (the backend folder). Port 8080 today; 8081 as the `AndroidAppFactoryApi` service after section 0 |
-| IIS site | `AndroidAppFactory`, serving a copy of `frontend/` from `C:\inetpub\wwwroot\AndroidAppFactory` |
-| Database, vault, artifacts | Paths set by `DATABASE_URL`, `DATA_ROOT`, `KEYSTORE_VAULT_ROOT` and `ARTIFACT_ROOT` in the runtime `.env` beside `app\` |
+| Settings and secrets (JSON, not `.env`) | `C:\ProgramData\AndroidAppFactory\config\factory.json` |
+| Service start script | `C:\ProgramData\AndroidAppFactory\config\start-api-service.ps1` (loads `factory.json` into the process environment, runs uvicorn on `127.0.0.1:8081`) |
+| Windows service | `AndroidAppFactoryApi` (NSSM, runs `powershell.exe -File start-api-service.ps1`, auto-start) |
+| Database, vault, artifacts, publishing assets | `C:\ProgramData\AndroidAppFactory\data` (`factory.db`, `keystores\`, `artifacts\`, `publishing\`) |
+| Logs | `C:\ProgramData\AndroidAppFactory\logs\api-service.log` |
+| Backups | `C:\ProgramData\AndroidAppFactory\backups` and `C:\Apps\AndroidAppFactory\source-backup-*` |
+| IIS site | `AndroidAppFactory`, serving a copy of `frontend\` from `C:\inetpub\wwwroot\AndroidAppFactory`; its `web.config` proxies `/api/*` to `http://127.0.0.1:8081` |
 
-The scripts below start with variables. If the backend folder is not `C:\Apps\AndroidAppFactory\backend`, change `$Api` once at the top.
+The older `start-api.ps1` (port 8080, debug logging) was the manual launcher before the service existed; keep it only as a reference.
 
-To print the data paths (these values are not secrets):
+The same server hosts unrelated sites (`MyApi`, `ShopifyOrders`) and an NSSM service (`ShopifyWhatsApp`). Leave those alone.
 
-    Select-String -Path "$Api\.env" -Pattern '^(DATA_ROOT|DATABASE_URL|KEYSTORE_VAULT_ROOT|ARTIFACT_ROOT)='
+`factory.json` contains the vault master key. Keep a copy in a password manager or offline; if it is lost, every app's signing key is unrecoverable.
 
-The same server also hosts other sites (`MyApi`, `ShopifyOrders`) and an NSSM service (`ShopifyWhatsApp`). Leave those alone.
+## 1. Deploy an update
 
-## First rollout of this version (order matters)
-
-This release adds logins and moves the API to a service. To keep the live site working throughout:
-
-1. Section 2, steps 1 and 2 only: get the new code and update Python packages. The running process is unaffected.
-2. Section 0: start the service on 8081 (it loads the new code) and switch IIS to it.
-3. Section 2, step 3: copy the new dashboard into IIS. Until you do, the old token screen keeps working.
-4. Section 0b: create your login, then sign in at https://apps.nexoriahome.in/.
-
-## 0. One-time: run the API as a Windows service (no downtime)
-
-As of 2026-12-18 the API runs as a plain `python.exe` process on port 8080, not a service. It will not come back after a reboot or a crash, and it logs at `debug` level. NSSM is already installed on the server.
-
-To switch without interrupting anyone, start the service **next to** the running process on port 8081, move IIS over, then stop the old process. Builds run on GitHub and all app/job state is in the database, so nothing in flight is lost.
-
-1. Register and start the service on port 8081 (elevated PowerShell). The old process keeps serving on 8080:
-
-       $App  = "C:\Apps\AndroidAppFactory"
-       $Api  = "$App\backend"
-       $Nssm = "C:\Program Files\NSSM\nssm.exe"
-       New-Item -ItemType Directory "$App\logs" -Force | Out-Null
-
-       & $Nssm install AndroidAppFactoryApi "$App\venv\Scripts\python.exe" "-m uvicorn app.main:app --host 127.0.0.1 --port 8081 --log-level info"
-       & $Nssm set AndroidAppFactoryApi AppDirectory $Api
-       & $Nssm set AndroidAppFactoryApi AppStdout "$App\logs\api.log"
-       & $Nssm set AndroidAppFactoryApi AppStderr "$App\logs\api.log"
-       & $Nssm set AndroidAppFactoryApi AppRotateFiles 1
-       & $Nssm set AndroidAppFactoryApi AppRotateBytes 10485760
-       & $Nssm set AndroidAppFactoryApi Start SERVICE_AUTO_START
-       Start-Service AndroidAppFactoryApi
-
-2. Check it answers: `Invoke-RestMethod http://127.0.0.1:8081/api/health`
-3. In IIS Manager, open the **AndroidAppFactory** site, then **URL Rewrite**, and change the rule's `127.0.0.1:8080` to `127.0.0.1:8081`. (Or edit the same value in `C:\inetpub\wwwroot\AndroidAppFactory\web.config`.) IIS applies it immediately without a restart.
-4. Open https://apps.nexoriahome.in/ and confirm the dashboard works.
-5. Stop the old process on 8080:
-
-       Stop-Process -Id (Get-NetTCPConnection -LocalPort 8080 -State Listen).OwningProcess
-
-From now on the API lives on **port 8081** and every later step uses `Restart-Service AndroidAppFactoryApi`.
-
-## 0b. One-time: create dashboard logins
-
-The dashboard signs in with a username and password. Accounts are created on the server, in the backend folder (so the command uses the same `.env` and database as the API). You are asked for the password twice; it is never shown or stored in plain text:
-
-    cd C:\Apps\AndroidAppFactory\backend
-    ..\venv\Scripts\python.exe -m app.manage create-user pankaj
-
-Other account commands (`set-password` and `disable-user` also sign that user out everywhere):
-
-    ..\venv\Scripts\python.exe -m app.manage list-users
-    ..\venv\Scripts\python.exe -m app.manage set-password pankaj
-    ..\venv\Scripts\python.exe -m app.manage disable-user someone
-    ..\venv\Scripts\python.exe -m app.manage enable-user someone
-
-Sessions last `SESSION_HOURS` (default 12) and five wrong passwords lock that username for 15 minutes. `ADMIN_API_TOKEN` keeps working for scripts and as a fallback under "Use the server API token instead".
-
-## 1. Before every deploy
-
-1. Confirm the target commit is merged to `main` and both CI workflows (Backend tests, Frontend checks) are green.
-2. Take a backup (section 4). The database is required; the vault is required if any app was created since the last backup.
-3. Note the commit currently running, so you can roll back to it (if the install folder is a Git checkout):
-
-       git -C C:\Apps\AndroidAppFactory rev-parse HEAD
-
-## 2. Deploy an update
-
-Run in an elevated PowerShell on the server:
+Run in an elevated PowerShell on the server once the change is merged to `main` and CI is green. It downloads `main` with the GitHub token already in `factory.json` (never printed), backs up the current code, copies the new code in, restarts the API and publishes the dashboard:
 
     $App = "C:\Apps\AndroidAppFactory"
-    $Api = "$App\backend"
     $Web = "C:\inetpub\wwwroot\AndroidAppFactory"
+    $tok = (Get-Content C:\ProgramData\AndroidAppFactory\config\factory.json -Raw | ConvertFrom-Json).GITHUB_TOKEN
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-    # 1. Get the new code (Git checkout). If the folder is not a checkout, download the
-    #    main-branch ZIP from GitHub and copy backend\ and frontend\ over instead.
-    git -C $App fetch origin main
-    git -C $App checkout --detach origin/main      # or a specific reviewed commit SHA
+    New-Item -ItemType Directory C:\Temp -Force | Out-Null
+    Remove-Item C:\Temp\factory-main, C:\Temp\factory-main.zip -Recurse -Force -ErrorAction SilentlyContinue
+    Invoke-WebRequest "https://api.github.com/repos/pant-pankaj/android-app-factory/zipball/main" `
+      -Headers @{ Authorization = "Bearer $tok" } -OutFile C:\Temp\factory-main.zip -UseBasicParsing
+    Expand-Archive C:\Temp\factory-main.zip C:\Temp\factory-main -Force
+    $New = (Get-ChildItem C:\Temp\factory-main -Directory | Select-Object -First 1).FullName
 
-    # 2. Update Python dependencies
-    & "$App\venv\Scripts\python.exe" -m pip install -e $Api
+    Copy-Item "$App\source" "$App\source-backup-$(Get-Date -Format yyyyMMdd-HHmm)" -Recurse
+    robocopy "$New\backend"  "$App\source\backend"  /E /XD build *.egg-info /NFL /NDL /NJH /NJS
+    robocopy "$New\frontend" "$App\source\frontend" /E /NFL /NDL /NJH /NJS
 
-    # 3. Copy the dashboard into the IIS folder. /E adds and overwrites but never deletes,
-    #    so IIS's own web.config (URL rewrite to the API) is kept.
-    robocopy "$App\frontend" $Web /E /NFL /NDL /NJH /NJS
+    Restart-Service AndroidAppFactoryApi; Start-Sleep 8
+    Invoke-RestMethod http://127.0.0.1:8081/api/health
 
-    # 4. Restart the API
-    Restart-Service AndroidAppFactoryApi
+    # /E adds and overwrites but never deletes, so IIS's web.config is kept.
+    robocopy "$App\source\frontend" $Web /E /NFL /NDL /NJH /NJS
 
-Hard-refresh the browser (Ctrl+F5) to drop cached `app.js`/`styles.css`.
+If a release adds a Python dependency to `backend/pyproject.toml`, also run `& "$App\venv\Scripts\python.exe" -m pip install "$App\source\backend"` before the restart.
 
-Database schema changes are applied automatically on API startup (`backend/app/main.py` creates missing tables and adds missing columns). There is no separate migration step.
+Database schema changes are applied automatically on API startup (new tables and columns are added). There is no separate migration step. Users may need Ctrl+F5 to load the new dashboard.
 
-## 3. Verify
+## 2. Verify
 
-1. Health check, on the server and from outside:
-
-       Invoke-RestMethod http://127.0.0.1:8081/api/health   # 8080 until section 0 is done
-       Invoke-RestMethod https://apps.nexoriahome.in/api/health
-
-   Both should return `{"status":"ok","service":"android-app-factory-api"}`.
-2. Open https://apps.nexoriahome.in/, connect with the admin token, and confirm the app list loads.
-3. Confirm `/api/docs` is **not** reachable (it is disabled when `APP_ENV=production`).
+1. `Invoke-RestMethod https://apps.nexoriahome.in/api/health` returns `status: ok`.
+2. Open https://apps.nexoriahome.in/, sign in, and confirm the app list loads.
+3. `/api/docs` is **not** reachable (disabled when `APP_ENV=production`).
 4. For releases touching builds or signing, queue one APK build for a test app and confirm it completes and downloads.
+
+## 3. Dashboard logins
+
+Accounts live in the factory database. The account command must see the same settings as the service, so load `factory.json` first:
+
+    $cfg = Get-Content C:\ProgramData\AndroidAppFactory\config\factory.json -Raw | ConvertFrom-Json
+    foreach ($p in $cfg.PSObject.Properties) { [Environment]::SetEnvironmentVariable($p.Name, [string]$p.Value, "Process") }
+    cd C:\Apps\AndroidAppFactory\source\backend
+    ..\..\venv\Scripts\python.exe -m app.manage list-users
+    ..\..\venv\Scripts\python.exe -m app.manage create-user someone
+    ..\..\venv\Scripts\python.exe -m app.manage set-password someone
+    ..\..\venv\Scripts\python.exe -m app.manage disable-user someone
+    ..\..\venv\Scripts\python.exe -m app.manage enable-user someone
+
+Passwords are asked for twice and must be at least 12 characters. `set-password` and `disable-user` sign that user out everywhere. Sessions last `SESSION_HOURS` (default 12; add it to `factory.json` to change) and five wrong passwords lock a username for 15 minutes. `ADMIN_API_TOKEN` keeps working for scripts and under "Use the server API token instead".
+
+### Client accounts
+
+Create and manage clients from the **Clients** panel in the dashboard (admins only): client name, username and a 12+ character password. Pick the client when creating an app, or reassign an existing app from its details. Clients see only their own apps, builds and the handover export. `app.manage create-user` creates **admin** accounts.
+
+### Separation check
+
+Add your own identifying details to `factory.json` so every export is scanned for them, then restart the service:
+
+    "FACTORY_OWNER_IDENTIFIERS": "you@example.com, yourdomain.com, Your Name, Your Company"
+
+The check runs automatically the first time you export from an app (or with **Run separation check**). It also flags package-ID prefixes, certificate names/organisations, repositories or certificates shared with another client's app.
+
+### Technologies
+
+Native Android, Flutter, .NET MAUI, React Native (Expo) and Ionic / Capacitor apps all use the same `android-build.yml` contract, so builds, downloads and exports work the same way. The non-native workflows read the application ID and label from repository variables `AAF_APPLICATION_ID` / `AAF_APP_LABEL`, which the factory sets when it creates the app.
+
+- Flutter, React Native and Capacitor generate their `android/` folder on the first build. If a developer commits their own `android/` folder, it is built as it is.
+- React Native uses the Expo SDK pinned in the starter's package.json; Capacitor needs Node 24 and JDK 21 (the workflow installs both).
 
 ## 4. Backups
 
-Stop the service briefly for a consistent SQLite copy. Set `$Data` and `$Vault` to the `DATA_ROOT` and `KEYSTORE_VAULT_ROOT` values from `.env` (see "Server layout"), and keep backups on a different disk or off the server:
-
-    $Data  = "<DATA_ROOT from .env>"
-    $Vault = "<KEYSTORE_VAULT_ROOT from .env>"
-    $dest  = "<backup drive>\AndroidAppFactory\$(Get-Date -Format yyyyMMdd-HHmm)"
-
+    $stamp = Get-Date -Format yyyyMMdd-HHmm
+    $dest  = "C:\ProgramData\AndroidAppFactory\backups\data-$stamp"
     Stop-Service AndroidAppFactoryApi
-    New-Item -ItemType Directory $dest -Force | Out-Null
-    Copy-Item $Data  "$dest\data"      -Recurse
-    Copy-Item $Vault "$dest\keystores" -Recurse
+    Copy-Item C:\ProgramData\AndroidAppFactory\data $dest -Recurse
     Start-Service AndroidAppFactoryApi
 
-If `DATABASE_URL` points outside `DATA_ROOT`, copy that `.db` file too.
-
-- `data` holds the database and Play Store publishing assets. `keystores` holds the encrypted signing identities. Artifacts can be re-downloaded from GitHub while the run's artifacts are retained, so backing them up is optional.
-- **Back up `KEYSTORE_MASTER_KEY_B64` separately** (e.g. a password manager or offline media), never next to the vault backup. Without it the vault cannot be decrypted and apps can no longer be updated on Google Play with the same key.
-- Test a restore on a non-production machine before relying on backups.
+The service is down for a few seconds. Copy the backup folder **off the server** as well (it is on the same disk), and keep `factory.json` (master key) in a separate safe place, never beside the vault backup. Test a restore on another machine before relying on it.
 
 ## 5. Roll back
 
     $App = "C:\Apps\AndroidAppFactory"
-    git -C $App checkout --detach <previous-commit-sha>
-    & "$App\venv\Scripts\python.exe" -m pip install -e "$App\backend"
-    robocopy "$App\frontend" C:\inetpub\wwwroot\AndroidAppFactory /E /NFL /NDL /NJH /NJS
+    $Bak = (Get-ChildItem $App -Directory -Filter source-backup-* | Sort-Object Name -Descending | Select-Object -First 1).FullName
+    Rename-Item "$App\source" "source-failed-$(Get-Date -Format yyyyMMdd-HHmm)"
+    Copy-Item $Bak "$App\source" -Recurse
     Restart-Service AndroidAppFactoryApi
+    robocopy "$App\source\frontend" C:\inetpub\wwwroot\AndroidAppFactory /E /NFL /NDL /NJH /NJS
 
-Startup migrations only **add** tables and columns, so older code keeps working against a newer database. If a release corrupted data, stop the service and restore `data` (and `keystores` if needed) from the pre-deploy backup.
+Startup migrations only **add** tables and columns, so older code keeps working against a newer database. If a release corrupted data, stop the service and restore `data` from the latest backup.
 
 ## 6. Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| "Wrong username or password" for a known account | Check the name with `python -m app.manage list-users`; reset with `set-password`. After 5 failures wait 15 minutes. |
-| "Please sign in again" mid-session | The session expired (`SESSION_HOURS`) or the password was changed. Sign in again. |
-| 502/504 from IIS | API service is stopped or IIS points at the wrong port (8081 after section 0): `Get-Service AndroidAppFactoryApi`, then read `C:\Apps\AndroidAppFactory\logs\api.log`. |
-| Create app fails at repository step | `GITHUB_TOKEN` expired, revoked, or lacks `repo` scope. |
-| Create app fails at signing step | `KEYTOOL_EXECUTABLE` not found or JDK missing: `& keytool -help`. |
-| Dashboard shows old behaviour after a deploy | The `robocopy` step was skipped, or the browser cached `app.js`: re-run it and press Ctrl+F5. |
+| Service won't start | `Get-Content C:\ProgramData\AndroidAppFactory\logs\api-service.log -Tail 30`; confirm `factory.json` is valid JSON and NSSM's `AppDirectory` is `C:\Apps\AndroidAppFactory\source\backend`. |
+| 502/504 from IIS | Service stopped, or `web.config` not pointing at `127.0.0.1:8081`. |
+| "Wrong username or password" | Check the name with `app.manage list-users`; reset with `set-password`. After 5 failures wait 15 minutes. Type the password by hand; browsers may autofill an old one. |
+| "Please sign in" after an update | The browser held an old token or the session expired. Sign in again (a private window rules out cached state). |
+| Create app fails at signing step | `KEYTOOL_EXECUTABLE` in `factory.json` must be a full path; the service runs as SYSTEM and does not see the Administrator's PATH. |
+| Create app fails at repository step | `GITHUB_TOKEN` in `factory.json` expired, revoked, or lacks `repo` scope. |
+| Log file shows garbled characters | PowerShell 5.1 writes the "Starting Factory API" line as UTF-16 while uvicorn writes plain text. In `start-api-service.ps1`, change each `Out-File $ApiLog -Append` to `Out-File $ApiLog -Append -Encoding ascii`, then restart the service. |
 | Build stays queued/running | Open the GitHub Actions run linked on the job; the dashboard only mirrors its status. |
 
 ## 7. Secret rotation
 
-- **Admin token:** change `ADMIN_API_TOKEN` in `.env`, restart the service, and reconnect the dashboard.
+Edit `factory.json`, then `Restart-Service AndroidAppFactoryApi`.
+
+- **Admin token:** change `ADMIN_API_TOKEN`.
 - **GitHub token:** create a new classic PAT with `repo` scope, update `GITHUB_TOKEN`, restart, then revoke the old token.
 - **Master key:** do not rotate in place. The vault has no re-encryption tool yet, so changing the key makes existing identities unreadable.
