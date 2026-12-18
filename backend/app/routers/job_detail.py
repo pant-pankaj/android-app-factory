@@ -4,31 +4,32 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.access import job_or_404
 from app.database import get_db
 from app.models import BuildJob
 from app.routers.jobs import _sync_job
 from app.schemas import BuildJobRead
-from app.security import require_api_token
+from app.security import Principal, current_principal
 from app.settings import settings
 
-router = APIRouter(prefix="/api/jobs", tags=["build jobs"], dependencies=[Depends(require_api_token)])
+router = APIRouter(prefix="/api/jobs", tags=["build jobs"])
 
 
 @router.get("/{job_id}", response_model=BuildJobRead)
-def get_job(job_id: str, db: Session = Depends(get_db)) -> BuildJob:
-    job = db.get(BuildJob, job_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="Build job not found")
+def get_job(
+    job_id: str, db: Session = Depends(get_db), principal: Principal = Depends(current_principal)
+) -> BuildJob:
+    job = job_or_404(db, job_id, principal)
     _sync_job(job, db)
     db.refresh(job)
     return job
 
 
 @router.get("/{job_id}/artifact")
-def download_artifact(job_id: str, db: Session = Depends(get_db)) -> FileResponse:
-    job = db.get(BuildJob, job_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="Build job not found")
+def download_artifact(
+    job_id: str, db: Session = Depends(get_db), principal: Principal = Depends(current_principal)
+) -> FileResponse:
+    job = job_or_404(db, job_id, principal)
     _sync_job(job, db)
     db.refresh(job)
     if job.status != "succeeded" or not job.artifact_path:

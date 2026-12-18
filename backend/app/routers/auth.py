@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User, UserSession
 from app.passwords import DUMMY_HASH, verify_password
-from app.security import _bearer, hash_session_token, require_api_token
+from app.security import Principal, _bearer, current_principal, hash_session_token
 from app.settings import settings
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -87,5 +87,5 @@ def logout(
 
 
 @router.get("/me")
-def me(username: str = Depends(require_api_token)) -> dict[str, str]:
-    return {"username": username}
+def me(principal: Principal = Depends(current_principal)) -> dict[str, str]:
+    return {"username": principal.username, "role": principal.role}

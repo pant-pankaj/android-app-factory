@@ -78,6 +78,22 @@ Accounts live in the factory database. The account command must see the same set
 
 Passwords are asked for twice and must be at least 12 characters. `set-password` and `disable-user` sign that user out everywhere. Sessions last `SESSION_HOURS` (default 12; add it to `factory.json` to change) and five wrong passwords lock a username for 15 minutes. `ADMIN_API_TOKEN` keeps working for scripts and under "Use the server API token instead".
 
+### Client accounts
+
+Create and manage clients from the **Clients** panel in the dashboard (admins only): client name, username and a 12+ character password. Pick the client when creating an app, or reassign an existing app from its details. Clients see only their own apps, builds and the handover export. `app.manage create-user` creates **admin** accounts.
+
+### Separation check
+
+Add your own identifying details to `factory.json` so every export is scanned for them, then restart the service:
+
+    "FACTORY_OWNER_IDENTIFIERS": "you@example.com, yourdomain.com, Your Name, Your Company"
+
+The check runs automatically the first time you export from an app (or with **Run separation check**). It also flags package-ID prefixes, certificate names/organisations, repositories or certificates shared with another client's app.
+
+### Technologies
+
+Native Android, Flutter and .NET MAUI apps all use the same `android-build.yml` contract, so builds, downloads and exports work the same way. Flutter and MAUI workflows read the application ID and label from repository variables `AAF_APPLICATION_ID` / `AAF_APP_LABEL`, which the factory sets when it creates the app.
+
 ## 4. Backups
 
     $stamp = Get-Date -Format yyyyMMdd-HHmm

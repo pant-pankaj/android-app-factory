@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 
 from app import models  # noqa: F401 - registers ORM tables with Base
 from app.database import Base, engine
-from app.routers import apps, auth, exports, job_detail, jobs, publishing
+from app.routers import apps, auth, exports, job_detail, jobs, publishing, users
 from app.settings import settings
 
 
@@ -27,6 +27,11 @@ async def lifespan(_: FastAPI):
             "certificate_fingerprint_sha256": "VARCHAR(64)",
             "certificate_serial_number": "VARCHAR(128)",
             "certificate_validity_days": "INTEGER",
+            "technology": "VARCHAR(24)",
+            "owner_user_id": "VARCHAR(36)",
+        },
+        "users": {
+            "display_name": "VARCHAR(120)",
         },
         "build_jobs": {
             "source_revision": "VARCHAR(64)",
@@ -53,6 +58,7 @@ app = FastAPI(
     redoc_url=None,
 )
 app.include_router(auth.router)
+app.include_router(users.router)
 app.include_router(apps.router)
 app.include_router(exports.router)
 app.include_router(publishing.router)

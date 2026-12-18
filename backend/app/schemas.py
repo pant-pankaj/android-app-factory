@@ -18,6 +18,8 @@ class AppCreate(BaseModel):
     certificate_city: str = Field(min_length=1, max_length=128)
     certificate_state: str = Field(min_length=1, max_length=128)
     certificate_country: str = Field(min_length=2, max_length=2)
+    technology: Literal["native", "flutter", "maui"] = "native"
+    owner_user_id: str | None = Field(default=None, max_length=36)
 
     @field_validator("package_id")
     @classmethod
@@ -73,8 +75,17 @@ class AppRead(BaseModel):
     certificate_fingerprint_sha256: str | None = None
     certificate_serial_number: str | None = None
     certificate_validity_days: int | None = None
+    technology: str | None = "native"
+    owner_user_id: str | None = None
+    owner_username: str | None = None
+    owner_display_name: str | None = None
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("technology", mode="before")
+    @classmethod
+    def default_technology(cls, value: str | None) -> str:
+        return value or "native"
 
 
 class BuildJobCreate(BaseModel):
@@ -97,3 +108,32 @@ class BuildJobRead(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+
+
+class OwnerAssign(BaseModel):
+    owner_user_id: str | None = Field(default=None, max_length=36)
+
+
+class UserCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    password: str = Field(min_length=12, max_length=256)
+    display_name: str | None = Field(default=None, max_length=120)
+    role: Literal["client", "admin"] = "client"
+
+
+class UserUpdate(BaseModel):
+    display_name: str | None = Field(default=None, max_length=120)
+    is_active: bool | None = None
+    password: str | None = Field(default=None, min_length=12, max_length=256)
+
+
+class UserRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    username: str
+    display_name: str | None = None
+    role: str
+    is_active: bool
+    created_at: datetime
+    last_login_at: datetime | None = None

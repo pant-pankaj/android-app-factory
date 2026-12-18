@@ -10,7 +10,7 @@ These controls apply to the running factory. They are not a substitute for a dep
 - Keep generated app repositories private. Do not provision signing secrets to public repositories.
 - Gradle build scripts execute arbitrary code and can read every secret exposed to that workflow. Only trusted, reviewed source repositories may run release signing workflows.
 - Release signing uses workflow_dispatch. Do not expose signing secrets to pull-request workflows.
-- Restrict API and artifact download routes to authenticated users. The dashboard uses per-person username/password logins (scrypt-hashed passwords, server-side sessions stored only as SHA-256 hashes, 5-failure lockout per username) plus ADMIN_API_TOKEN for scripts. All accounts are administrators; per-client roles and ownership are not implemented yet.
+- Restrict API and artifact download routes to authenticated users. The dashboard uses per-person username/password logins (scrypt-hashed passwords, server-side sessions stored only as SHA-256 hashes, 5-failure lockout per username) plus ADMIN_API_TOKEN for scripts. Accounts are either administrators or clients. A client sees only apps assigned to them (another client's app returns 404, not 403); every write action except exporting their own app is admin-only.
 - Validate filenames, package IDs, repository URLs, build options, artifact archive paths and all user-supplied values.
 - Android builds run on ephemeral GitHub-hosted runners. InterServer does not execute Gradle or Android SDK builds.
 - Keep audit events for app creation, key provisioning, build dispatch, signing, download and administrative actions.
