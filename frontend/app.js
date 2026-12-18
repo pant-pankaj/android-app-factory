@@ -576,7 +576,8 @@
   });
 
   if (state.token) {
-    connectWith(state.token, sessionStorage.getItem(userKey) || "").catch((error) => message("authMessage", error.message));
+    // A token saved by an older dashboard or an expired session: clear it quietly and show the sign-in form.
+    connectWith(state.token, sessionStorage.getItem(userKey) || "").catch(() => message("authMessage", "Please sign in."));
   } else {
     setConnection(false, "Not connected");
   }
