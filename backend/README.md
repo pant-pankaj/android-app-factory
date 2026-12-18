@@ -10,7 +10,7 @@
 
 Health check: GET /api/health.
 
-All app and job endpoints require Authorization: Bearer <ADMIN_API_TOKEN>. If the token is not configured, protected endpoints fail closed with HTTP 503.
+All app and job endpoints require Authorization: Bearer <token>, where the token is either ADMIN_API_TOKEN or a session token from POST /api/auth/login (username/password). Create accounts with `python -m app.manage create-user <name>` run from this folder. Without a valid token, protected endpoints return 401.
 
 ## Build lifecycle
 

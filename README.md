@@ -12,7 +12,7 @@ A self-hosted web platform for generating, building, signing, and downloading An
 
 ## Implemented
 
-- FastAPI API, authenticated dashboard, persistent app registry and build jobs.
+- FastAPI API, dashboard with username/password logins (accounts created on the server with `python -m app.manage`), persistent app registry and build jobs.
 - Create-app flow provisions a private GitHub repository with a starter Android project when no source repository is supplied.
 - Per-app JKS signing identity creation with required owner/company/department/city/state/country certificate subject fields, RSA-3072 keys, X.509 certificate fingerprints, unique aliases and encrypted server-side custody. The immutable System ID is the app UUID; existing identities are never silently regenerated.
 - GitHub Actions workflow installation and encrypted repository-secret provisioning.

@@ -1,5 +1,6 @@
 (() => {
   const tokenKey = "androidFactoryApiToken";
+  const userKey = "androidFactoryUser";
   const $ = (id) => document.getElementById(id);
   const state = { token: sessionStorage.getItem(tokenKey) || "", apps: [], page: 1, pageSize: 10, search: "", sort: "newest", expanded: new Set() };
 
@@ -404,7 +405,7 @@
     try {
       state.apps = await api("/apps");
       renderApps();
-      setConnection(true, "Connected");
+      setConnection(true, sessionStorage.getItem(userKey) ? `Signed in as ${sessionStorage.getItem(userKey)}` : "Connected");
     } catch (error) {
       if (!state.apps.length) root.replaceChildren(make("p", "empty", error.message + " Use Retry or Refresh to try again."));
       throw error;
@@ -490,30 +491,60 @@
     }
   }
 
-  $("authForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    state.token = $("apiToken").value.trim();
+  async function connectWith(token, label) {
+    state.token = token;
     try {
-      await api("/apps");
-      sessionStorage.setItem(tokenKey, state.token);
-      $("apiToken").value = "";
-      message("authMessage", "Connected to Android App Factory.", true);
       await loadApps();
+      sessionStorage.setItem(tokenKey, token);
+      if (label) sessionStorage.setItem(userKey, label); else sessionStorage.removeItem(userKey);
+      setConnection(true, label ? `Signed in as ${label}` : "Connected");
+      message("authMessage", label ? `Signed in as ${label}.` : "Connected to Android App Factory.", true);
     } catch (error) {
       state.token = "";
       sessionStorage.removeItem(tokenKey);
+      sessionStorage.removeItem(userKey);
       setConnection(false, "Not connected");
+      throw error;
+    }
+  }
+
+  $("authForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    setButtonLoading(button, true, "Signing in…");
+    try {
+      const session = await api("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ username: $("loginUsername").value.trim(), password: $("loginPassword").value })
+      });
+      $("loginPassword").value = "";
+      await connectWith(session.token, session.username);
+    } catch (error) {
+      message("authMessage", error.message);
+    } finally {
+      setButtonLoading(button, false);
+    }
+  });
+
+  $("tokenForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      await connectWith($("apiToken").value.trim(), "");
+      $("apiToken").value = "";
+    } catch (error) {
       message("authMessage", error.message);
     }
   });
 
   $("logoutButton").addEventListener("click", () => {
+    if (state.token) fetch("/api/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${state.token}` } }).catch(() => {});
     state.token = "";
     state.apps = [];
     sessionStorage.removeItem(tokenKey);
-    $("appsList").replaceChildren(make("p", "empty", "Connect to load your apps."));
+    sessionStorage.removeItem(userKey);
+    $("appsList").replaceChildren(make("p", "empty", "Sign in to load your apps."));
     setConnection(false, "Not connected");
-    message("authMessage", "Disconnected.", true);
+    message("authMessage", "Signed out.", true);
   });
 
   $("createAppForm").addEventListener("submit", async (event) => {
@@ -545,13 +576,7 @@
   });
 
   if (state.token) {
-    $("apiToken").value = state.token;
-    loadApps().then(() => { $("apiToken").value = ""; }).catch((error) => {
-      state.token = "";
-      sessionStorage.removeItem(tokenKey);
-      setConnection(false, "Not connected");
-      message("authMessage", error.message);
-    });
+    connectWith(state.token, sessionStorage.getItem(userKey) || "").catch((error) => message("authMessage", error.message));
   } else {
     setConnection(false, "Not connected");
   }

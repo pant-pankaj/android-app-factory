@@ -12,7 +12,7 @@ Confirmed on the production server on 2026-12-18:
 | --- | --- |
 | Install folder | `C:\Apps\AndroidAppFactory` |
 | Python virtualenv | `C:\Apps\AndroidAppFactory\venv` |
-| API process | `venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8080`, started from the folder that contains `app\` (the backend folder) |
+| API process | `venv\Scripts\python.exe -m uvicorn app.main:app`, started from the folder that contains `app\` (the backend folder). Port 8080 today; 8081 as the `AndroidAppFactoryApi` service after section 0 |
 | IIS site | `AndroidAppFactory`, serving a copy of `frontend/` from `C:\inetpub\wwwroot\AndroidAppFactory` |
 | Database, vault, artifacts | Paths set by `DATABASE_URL`, `DATA_ROOT`, `KEYSTORE_VAULT_ROOT` and `ARTIFACT_ROOT` in the runtime `.env` beside `app\` |
 
@@ -24,29 +24,61 @@ To print the data paths (these values are not secrets):
 
 The same server also hosts other sites (`MyApi`, `ShopifyOrders`) and an NSSM service (`ShopifyWhatsApp`). Leave those alone.
 
-## 0. One-time: run the API as a Windows service
+## First rollout of this version (order matters)
 
-As of 2026-12-18 the API runs as a plain `python.exe` process, not a service. It will not come back after a reboot or a crash, and it logs at `debug` level. NSSM is already installed on the server, so register it as a service once (elevated PowerShell):
+This release adds logins and moves the API to a service. To keep the live site working throughout:
 
-    $App  = "C:\Apps\AndroidAppFactory"
-    $Api  = "$App\backend"
-    $Nssm = "C:\Program Files\NSSM\nssm.exe"
-    New-Item -ItemType Directory "$App\logs" -Force | Out-Null
+1. Section 2, steps 1 and 2 only: get the new code and update Python packages. The running process is unaffected.
+2. Section 0: start the service on 8081 (it loads the new code) and switch IIS to it.
+3. Section 2, step 3: copy the new dashboard into IIS. Until you do, the old token screen keeps working.
+4. Section 0b: create your login, then sign in at https://apps.nexoriahome.in/.
 
-    & $Nssm install AndroidAppFactoryApi "$App\venv\Scripts\python.exe" "-m uvicorn app.main:app --host 127.0.0.1 --port 8080 --log-level info"
-    & $Nssm set AndroidAppFactoryApi AppDirectory $Api
-    & $Nssm set AndroidAppFactoryApi AppStdout "$App\logs\api.log"
-    & $Nssm set AndroidAppFactoryApi AppStderr "$App\logs\api.log"
-    & $Nssm set AndroidAppFactoryApi AppRotateFiles 1
-    & $Nssm set AndroidAppFactoryApi AppRotateBytes 10485760
-    & $Nssm set AndroidAppFactoryApi Start SERVICE_AUTO_START
+## 0. One-time: run the API as a Windows service (no downtime)
 
-    # Stop the manually started process, then start the service (a few seconds of downtime)
-    $p = (Get-NetTCPConnection -LocalPort 8080 -State Listen).OwningProcess
-    Stop-Process -Id $p
-    Start-Service AndroidAppFactoryApi
+As of 2026-12-18 the API runs as a plain `python.exe` process on port 8080, not a service. It will not come back after a reboot or a crash, and it logs at `debug` level. NSSM is already installed on the server.
 
-Then run the checks in section 3. Every later step uses `Restart-Service AndroidAppFactoryApi`.
+To switch without interrupting anyone, start the service **next to** the running process on port 8081, move IIS over, then stop the old process. Builds run on GitHub and all app/job state is in the database, so nothing in flight is lost.
+
+1. Register and start the service on port 8081 (elevated PowerShell). The old process keeps serving on 8080:
+
+       $App  = "C:\Apps\AndroidAppFactory"
+       $Api  = "$App\backend"
+       $Nssm = "C:\Program Files\NSSM\nssm.exe"
+       New-Item -ItemType Directory "$App\logs" -Force | Out-Null
+
+       & $Nssm install AndroidAppFactoryApi "$App\venv\Scripts\python.exe" "-m uvicorn app.main:app --host 127.0.0.1 --port 8081 --log-level info"
+       & $Nssm set AndroidAppFactoryApi AppDirectory $Api
+       & $Nssm set AndroidAppFactoryApi AppStdout "$App\logs\api.log"
+       & $Nssm set AndroidAppFactoryApi AppStderr "$App\logs\api.log"
+       & $Nssm set AndroidAppFactoryApi AppRotateFiles 1
+       & $Nssm set AndroidAppFactoryApi AppRotateBytes 10485760
+       & $Nssm set AndroidAppFactoryApi Start SERVICE_AUTO_START
+       Start-Service AndroidAppFactoryApi
+
+2. Check it answers: `Invoke-RestMethod http://127.0.0.1:8081/api/health`
+3. In IIS Manager, open the **AndroidAppFactory** site, then **URL Rewrite**, and change the rule's `127.0.0.1:8080` to `127.0.0.1:8081`. (Or edit the same value in `C:\inetpub\wwwroot\AndroidAppFactory\web.config`.) IIS applies it immediately without a restart.
+4. Open https://apps.nexoriahome.in/ and confirm the dashboard works.
+5. Stop the old process on 8080:
+
+       Stop-Process -Id (Get-NetTCPConnection -LocalPort 8080 -State Listen).OwningProcess
+
+From now on the API lives on **port 8081** and every later step uses `Restart-Service AndroidAppFactoryApi`.
+
+## 0b. One-time: create dashboard logins
+
+The dashboard signs in with a username and password. Accounts are created on the server, in the backend folder (so the command uses the same `.env` and database as the API). You are asked for the password twice; it is never shown or stored in plain text:
+
+    cd C:\Apps\AndroidAppFactory\backend
+    ..\venv\Scripts\python.exe -m app.manage create-user pankaj
+
+Other account commands (`set-password` and `disable-user` also sign that user out everywhere):
+
+    ..\venv\Scripts\python.exe -m app.manage list-users
+    ..\venv\Scripts\python.exe -m app.manage set-password pankaj
+    ..\venv\Scripts\python.exe -m app.manage disable-user someone
+    ..\venv\Scripts\python.exe -m app.manage enable-user someone
+
+Sessions last `SESSION_HOURS` (default 12) and five wrong passwords lock that username for 15 minutes. `ADMIN_API_TOKEN` keeps working for scripts and as a fallback under "Use the server API token instead".
 
 ## 1. Before every deploy
 
@@ -87,7 +119,7 @@ Database schema changes are applied automatically on API startup (`backend/app/m
 
 1. Health check, on the server and from outside:
 
-       Invoke-RestMethod http://127.0.0.1:8080/api/health
+       Invoke-RestMethod http://127.0.0.1:8081/api/health   # 8080 until section 0 is done
        Invoke-RestMethod https://apps.nexoriahome.in/api/health
 
    Both should return `{"status":"ok","service":"android-app-factory-api"}`.
@@ -129,8 +161,9 @@ Startup migrations only **add** tables and columns, so older code keeps working 
 
 | Symptom | Check |
 | --- | --- |
-| Dashboard loads but every call fails with 503 | `ADMIN_API_TOKEN` is missing from `.env`; protected endpoints fail closed. |
-| 502/504 from IIS | API service is stopped or not on `127.0.0.1:8080`: `Get-Service AndroidAppFactoryApi`, then read `C:\Apps\AndroidAppFactory\logs\api.log`. |
+| "Wrong username or password" for a known account | Check the name with `python -m app.manage list-users`; reset with `set-password`. After 5 failures wait 15 minutes. |
+| "Please sign in again" mid-session | The session expired (`SESSION_HOURS`) or the password was changed. Sign in again. |
+| 502/504 from IIS | API service is stopped or IIS points at the wrong port (8081 after section 0): `Get-Service AndroidAppFactoryApi`, then read `C:\Apps\AndroidAppFactory\logs\api.log`. |
 | Create app fails at repository step | `GITHUB_TOKEN` expired, revoked, or lacks `repo` scope. |
 | Create app fails at signing step | `KEYTOOL_EXECUTABLE` not found or JDK missing: `& keytool -help`. |
 | Dashboard shows old behaviour after a deploy | The `robocopy` step was skipped, or the browser cached `app.js`: re-run it and press Ctrl+F5. |

@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     data_root: str = "./data"
     database_url: str = "sqlite:///./factory.db"
     admin_api_token: str = ""
+    # Dashboard login sessions (username/password) expire after this many hours.
+    session_hours: int = 12
     keystore_master_key_b64: str = ""
     keystore_vault_root: str = "./data/keystores"
     artifact_root: str = "./data/artifacts"

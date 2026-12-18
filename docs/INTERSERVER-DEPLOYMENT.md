@@ -32,7 +32,7 @@ Never copy the GitHub token or vault master key into GitHub source, generated ap
 - Proxy /api/* to 127.0.0.1:8080.
 - Preserve the Authorization header.
 - Keep the backend listener private; do not expose port 8080 directly to the internet.
-- The current dashboard uses a single administrator bearer token. Multi-user identity, roles, and per-app ownership are future hardening work.
+- The dashboard signs in with username/password accounts created on the server (`python -m app.manage create-user`); ADMIN_API_TOKEN remains for scripts. All accounts are administrators today; client roles and per-app ownership are future work.
 
 ## Deployment principles
 
