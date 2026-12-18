@@ -40,6 +40,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install Android build tools
         run: |
           yes | sdkmanager --licenses > /dev/null
