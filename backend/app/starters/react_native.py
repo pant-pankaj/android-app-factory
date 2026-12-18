@@ -10,7 +10,7 @@ commits their own `android/` folder, the workflow builds it as it is.
 import json
 import re
 
-from app.starters.common import HEADER, NODE_SETUP, SIGNING_SETUP, VERIFY_AND_UPLOAD, sign_steps
+from app.starters.common import NODE_SETUP, SIGNING_SETUP, VERIFY_AND_UPLOAD, header, sign_steps
 
 LABEL = "React Native (Expo)"
 
@@ -18,6 +18,8 @@ LABEL = "React Native (Expo)"
 EXPO_VERSION = "~58.1.4"
 REACT_VERSION = "19.3.0"
 REACT_NATIVE_VERSION = "0.88.2"
+# The React Native Gradle plugin (Gradle 9) resolves its settings plugins reliably on JDK 21.
+JAVA_VERSION = "21"
 
 
 def _slug(app_name: str) -> str:
@@ -99,7 +101,7 @@ _PATCH_SCRIPT = r"""
 
 
 def workflow() -> str:
-    return HEADER + NODE_SETUP + SIGNING_SETUP + """      - name: Prepare React Native Android project
+    return header(JAVA_VERSION) + NODE_SETUP + SIGNING_SETUP + """      - name: Prepare React Native Android project
         shell: bash
         run: |
           set -euo pipefail

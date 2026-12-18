@@ -214,10 +214,11 @@ def test_generated_android_projects_take_identity_from_repository_variables(tech
     assert "if [[ ! -d android ]]" in prepare["run"]
 
 
-def test_capacitor_builds_with_jdk_21() -> None:
+def test_node_based_starters_build_with_jdk_21() -> None:
     from app.starters import java_version
 
     steps = yaml.safe_load(capacitor.workflow())["jobs"]["release"]["steps"]
     java = next(step for step in steps if step.get("uses") == "actions/setup-java@v4")
     assert java["with"]["java-version"] == "21" == java_version("capacitor")
-    assert java_version("native") == java_version("react_native") == "17"
+    assert java_version("react_native") == "21"
+    assert java_version("native") == java_version("flutter") == "17"
