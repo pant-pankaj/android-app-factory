@@ -269,3 +269,21 @@ def test_spec_download_and_samples(client) -> None:  # noqa: F811
     spec = draft(client)
     archive = zipfile.ZipFile(io.BytesIO(client.get(f"/api/specs/{spec['id']}/download").content))
     assert sorted(archive.namelist()) == sorted(f"spec/{n}" for n in [*FILENAMES, "spec.json"])
+
+
+def test_handover_export_carries_the_specification(client) -> None:  # noqa: F811
+    from app.database import get_db
+    from app.main import app as fastapi_app
+    from app.models import AppProject
+    from app.routers.exports import _handover_document, _spec_handover
+
+    spec = draft(client, "mandi_ledger")
+    client.post(f"/api/specs/{spec['id']}/approve", json={})
+    created = client.post("/api/apps", json=app_payload("Mandi Khata", "in.sharma.mandikhata", spec_id=spec["id"])).json()
+    db = next(fastapi_app.dependency_overrides[get_db]())
+    project = db.get(AppProject, created["id"])
+    section, docs = _spec_handover(db, project)
+    assert set(docs) == set(FILENAMES) | {"spec.json"}
+    assert "`in.sharma.mandikhata`" in docs["RELEASE.md"]
+    document = _handover_document(project, {"store_type": "JKS", "key_alias": "a"}, None, None, [], section)
+    assert "## Specification" in document and "Native Android (Java" in document

@@ -384,6 +384,7 @@
       const summaryIdentity = make("div", "app-summary-identity");
       const nameLine = make("div", "app-name", app.name);
       nameLine.append(make("span", "badge tech", technologyLabels[app.technology] || "Native Android"));
+      if (app.spec_id) nameLine.append(make("span", "badge owner", "Built from its spec"));
       if (isAdmin()) nameLine.append(make("span", app.owner_display_name ? "badge owner" : "badge", app.owner_display_name || "No client"));
       summaryIdentity.append(nameLine, make("div", "package", app.package_id));
       const summaryMeta = make("div", "app-summary-meta");
@@ -395,6 +396,7 @@
       identityPanel.append(make("h4", "", "Application & signing identity"));
       identityPanel.append(make("p", "package", `System ID: ${app.id}`));
       identityPanel.append(make("p", "package", `Technology: ${technologyLabels[app.technology] || "Native Android"}`));
+      if (app.spec_id && app.source_repository) identityPanel.append(make("p", "package", `Specification: spec/ folder in ${app.source_repository.replace("https://github.com/", "")}; also in the handover export`));
       if (isAdmin()) {
         const ownerRow = make("label", "package owner-row", "Client: ");
         const ownerSelect = make("select");
