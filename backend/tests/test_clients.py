@@ -82,7 +82,6 @@ def test_clients_only_see_their_own_apps(client: TestClient) -> None:
     assert created.status_code == 201, created.text
     assert created.json()["technology"] == "maui"
     assert created.json()["owner_username"] == "alice"
-    assert FakeGitHub.created[-1] == {"package_id": "com.alice.restaurant", "technology": "maui", "app_name": "Restaurant"}
     hidden = client.post("/api/apps", headers=admin, json=app_payload("Internal", "com.me.internal"))
     assert hidden.json()["technology"] == "native"
 
@@ -173,6 +172,9 @@ def test_every_technology_keeps_the_factory_workflow_contract(technology: str) -
     module = TECHNOLOGIES[technology]
     files = module.files("com.client.app", "Client App")
     assert files and ".github/workflows/android-build.yml" not in files
+    from test_specs import sample_spec
+    shaped = module.files("com.client.app", "Client App", spec=sample_spec("smoke", technology))
+    assert shaped and ".github/workflows/android-build.yml" not in shaped
     workflow = yaml.safe_load(module.workflow())
     assert workflow[True]["workflow_dispatch"]["inputs"]["build_type"]["options"] == ["aab", "apk"]
     steps = workflow["jobs"]["release"]["steps"]

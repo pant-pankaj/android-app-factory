@@ -13,7 +13,8 @@ A self-hosted web platform for generating, building, signing, and downloading An
 ## Implemented
 
 - FastAPI API, dashboard with username/password logins (accounts created on the server with `python -m app.manage`), persistent app registry and build jobs.
-- Create-app flow provisions a private GitHub repository with a starter project when no source repository is supplied. Choose the technology per app: **Native Android (Kotlin/Java)**, **Flutter**, **.NET MAUI**, **React Native (Expo)** or **Ionic / Capacitor**. Each gets its own starter project and a matching GitHub Actions release workflow that builds and signs APK/AAB with that app's own key.
+- **Specification-first apps.** Every new app starts from its client's brief. The Factory turns the brief into that app's own eight linked specification files (`APP_SPEC.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `TECH_STACK.md`, `DATA_AND_API.md`, `SECURITY_PRIVACY.md`, `TEST_PLAN.md`, `RELEASE.md`), checks that they agree with each other, flags close matches with earlier apps, and generates the repository only after an admin approves the specification. Technology, navigation, theme, dependencies and permissions all come from the specification. See docs/SPEC-FIRST-GENERATION.md.
+- Create-app flow provisions a private GitHub repository from the approved specification when no source repository is supplied. Choose the technology per app: **Native Android (Kotlin/Java)**, **Flutter**, **.NET MAUI**, **React Native (Expo)** or **Ionic / Capacitor**. Each gets its own starter project and a matching GitHub Actions release workflow that builds and signs APK/AAB with that app's own key.
 - Client accounts: administrators create client logins in the dashboard and assign each app to a client. Clients sign in and see only their own apps, builds and handover export; creating apps, builds, listing edits and account management stay admin-only.
 - Separation check before export: flags another client's matching package prefix, certificate name/organisation, repository or certificate, and scans the app's source for your own details (set `FACTORY_OWNER_IDENTIFIERS`).
 - Per-app JKS signing identity creation with required owner/company/department/city/state/country certificate subject fields, RSA-3072 keys, X.509 certificate fingerprints, unique aliases and encrypted server-side custody. The immutable System ID is the app UUID; existing identities are never silently regenerated.
@@ -37,7 +38,7 @@ The GitHub token must have permission to create private repositories for the aut
 ## Build lifecycle
 
 1. Connect to the dashboard with the factory API token.
-2. Create an app. Leave the repository field blank to create a private GitHub repo and starter Android project automatically, or provide an existing private Android project repository.
+2. Draft the client's specification from their brief, read the eight files, answer any close matches, and approve it. Then create the app. Leave the repository field blank to create a private GitHub repo with the spec files and a project built from them, or provide an existing private Android project repository (the spec files are added to `spec/` if missing).
 3. The server assigns a unique System ID, creates a new per-app JKS signing key and X.509 certificate from the submitted certificate subject, records the certificate fingerprint and serial number, encrypts the identity in its vault, installs the release workflow, and provisions encrypted repository Actions secrets. Certificate subject details are immutable after creation; existing app keys are never regenerated.
 4. Queue APK or AAB. The API dispatches GitHub Actions; the dashboard refreshes the run status.
 5. On success, the API retrieves the artifact from GitHub and exposes it through the authenticated download endpoint.
@@ -47,4 +48,4 @@ Only trusted source repositories should receive signing secrets: Gradle build sc
 
 Production: https://apps.nexoriahome.in/ (see docs/DEPLOY-RUNBOOK.md for updates, backups and rollback).
 
-See docs/ARCHITECTURE.md, docs/SECURITY.md, docs/GITHUB-ACTIONS-BUILD.md, docs/INTERSERVER-DEPLOYMENT.md, docs/DEPLOY-RUNBOOK.md, and backend/README.md.
+See docs/SPEC-FIRST-GENERATION.md, docs/ARCHITECTURE.md, docs/SECURITY.md, docs/GITHUB-ACTIONS-BUILD.md, docs/INTERSERVER-DEPLOYMENT.md, docs/DEPLOY-RUNBOOK.md, and backend/README.md.

@@ -1,0 +1,37 @@
+{
+  "client_name": "Sharma Vegetable Traders",
+  "app_name": "Mandi Khata",
+  "purpose": "Let a wholesale vegetable trader record daily purchases and credit sales at the market, and see who owes what, even with no signal.",
+  "problem": "Credit sales are written in a paper notebook that gets wet, lost or misread, and balances are worked out by hand at night.",
+  "audience": "The trader and one clerk at a busy wholesale market, using inexpensive Android phones, often in Hindi.",
+  "out_of_scope": ["Online payments", "GST invoicing", "Inventory forecasting"],
+  "features": [
+    {"name": "Record purchase", "description": "Log what was bought from which farmer, quantity, rate and amount paid.", "priority": "must", "entities": ["Purchase", "Party"], "roles": ["Owner", "Clerk"]},
+    {"name": "Credit sale", "description": "Record a sale on credit to a retailer with quantity, rate and amount due.", "priority": "must", "entities": ["Sale", "Party"], "roles": ["Owner", "Clerk"]},
+    {"name": "Party balances", "description": "See each farmer's and retailer's running balance and settle part payments.", "priority": "must", "entities": ["Party", "Payment"], "roles": ["Owner"]},
+    {"name": "Bill photo", "description": "Attach a photo of a handwritten bill to a purchase or sale as proof.", "priority": "should", "capabilities": ["camera"], "entities": ["Purchase", "Sale"]},
+    {"name": "Share statement", "description": "Export a party's statement as a file and share it over WhatsApp or email.", "priority": "should", "capabilities": ["file_export"], "entities": ["Party"], "roles": ["Owner"]}
+  ],
+  "user_roles": ["Owner", "Clerk"],
+  "journeys": [
+    {"name": "Morning purchase run", "role": "Clerk", "steps": ["Open app", "Tap Record purchase", "Pick farmer", "Enter quantity and rate", "Save"], "features": ["Record purchase"]},
+    {"name": "Evening settlement", "role": "Owner", "steps": ["Open Party balances", "Pick retailer", "Enter part payment", "Share statement"], "features": ["Party balances", "Share statement"]}
+  ],
+  "entities": [
+    {"name": "Party", "fields": ["name", "phone", "type", "opening_balance"], "description": "A farmer or retailer the trader deals with."},
+    {"name": "Purchase", "fields": ["party", "item", "quantity_kg", "rate", "amount_paid", "bill_photo", "date"]},
+    {"name": "Sale", "fields": ["party", "item", "quantity_kg", "rate", "amount_due", "bill_photo", "date"]},
+    {"name": "Payment", "fields": ["party", "amount", "mode", "date"], "sensitive": true, "description": "Money received or paid; financial records."}
+  ],
+  "brand": {"primary_color": "#B45309", "personality": "utilitarian", "dark_mode": "light_only", "tone_of_voice": "Short, plain Hindi and English labels"},
+  "target_devices": "low_end",
+  "connectivity": "offline_first",
+  "backend": "none",
+  "authentication": "none",
+  "sensitive_data": ["financial"],
+  "languages": ["hi", "en"],
+  "accessibility_needs": ["Large text and large tap targets for use in sunlight"],
+  "team_skills": ["kotlin_java"],
+  "expected_users": "tens",
+  "store_category": "Business"
+}

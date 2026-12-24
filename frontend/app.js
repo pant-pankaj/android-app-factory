@@ -28,8 +28,20 @@
       }
     });
     const body = response.status === 204 ? null : await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body?.detail || `Request failed (${response.status})`);
+    if (!response.ok) {
+      const error = new Error(describeError(body?.detail) || `Request failed (${response.status})`);
+      error.detail = body?.detail;
+      throw error;
+    }
     return body;
+  }
+
+  function describeError(detail) {
+    if (!detail) return "";
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) return detail.map(item => `${(item.loc || []).slice(1).join(" › ")}: ${item.msg}`).join("; ");
+    const extra = (detail.problems || []).concat((detail.findings || []).map(f => f.message));
+    return [detail.message, ...extra].filter(Boolean).join(" ");
   }
 
   function make(tag, className, text) {
@@ -555,6 +567,8 @@
   function applyRole() {
     $("createPanel").hidden = !isAdmin();
     $("clientsPanel").hidden = !isAdmin();
+    $("specPanel").hidden = !isAdmin();
+    if (isAdmin() && !state.samplesLoaded) loadSamples().catch(() => {});
     document.querySelector(".content-grid").classList.toggle("single", !isAdmin());
   }
 
@@ -573,6 +587,7 @@
     if (!isAdmin()) return;
     state.users = await api("/users");
     clientOptions($("appOwner"), $("appOwner").value);
+    clientOptions($("briefOwner"), $("briefOwner").value);
     renderApps();  // refresh each app's client picker
     const list = $("clientsList");
     list.replaceChildren();
@@ -683,11 +698,218 @@
     state.role = "";
     applyRole();
     $("createPanel").hidden = false;
+    $("specPanel").hidden = true;
     sessionStorage.removeItem(tokenKey);
     sessionStorage.removeItem(userKey);
     $("appsList").replaceChildren(make("p", "empty", "Sign in to load your apps."));
     setConnection(false, "Not connected");
     message("authMessage", "Signed out.", true);
+  });
+
+
+  // ---------------------------------------------------------------- Step 1: client brief and specification
+  const lines = (text) => String(text || "").split("\n").map(l => l.trim()).filter(Boolean);
+  const list = (text) => String(text || "").split(",").map(v => v.trim()).filter(Boolean);
+  const cells = (line) => line.split("|").map(v => v.trim());
+
+  function readBrief(form) {
+    const f = new FormData(form);
+    const value = (name) => String(f.get(name) || "").trim();
+    const brief = {
+      client_name: value("client_name"), app_name: value("app_name"), purpose: value("purpose"),
+      problem: value("problem"), audience: value("audience"), out_of_scope: lines(value("out_of_scope")),
+      features: lines(value("features")).map(line => {
+        const [name, priority, description, caps, entities, roles] = cells(line);
+        return { name, priority: priority || "must", description: description || name, capabilities: list(caps), entities: list(entities), roles: list(roles) };
+      }),
+      user_roles: list(value("user_roles")).length ? list(value("user_roles")) : ["User"],
+      screens: list(value("screens")),
+      journeys: lines(value("journeys")).map(line => {
+        const [name, role, steps, features] = cells(line);
+        return { name, role: role || null, steps: String(steps || "").split(">").map(v => v.trim()).filter(Boolean), features: list(features) };
+      }),
+      entities: lines(value("entities")).map(line => {
+        const [name, fields, sensitive, description] = cells(line);
+        return { name, fields: list(fields), sensitive: /^(y|yes|true)$/i.test(sensitive || ""), description: description || null };
+      }),
+      brand: {
+        primary_color: value("primary_color").toUpperCase(), secondary_color: value("secondary_color") || null,
+        personality: value("personality"), font_preference: value("font_preference") || null,
+        dark_mode: value("dark_mode"), tone_of_voice: value("tone_of_voice") || null,
+      },
+      target_devices: value("target_devices"), connectivity: value("connectivity"), backend: value("backend"),
+      integrations: list(value("integrations")), authentication: value("authentication"),
+      sensitive_data: list(value("sensitive_data")), languages: list(value("languages")).length ? list(value("languages")) : ["en"],
+      accessibility_needs: list(value("accessibility_needs")), team_skills: list(value("team_skills")),
+      existing_web_app: f.get("existing_web_app") === "on", future_platforms: list(value("future_platforms")),
+      expected_users: value("expected_users"), analytics: value("analytics"), crash_reporting: f.get("crash_reporting") === "on",
+      monetization: value("monetization"), store_category: value("store_category") || null,
+      min_android_api: value("min_android_api") ? Number(value("min_android_api")) : null, notes: value("notes") || null,
+    };
+    return {
+      brief,
+      technology_override: value("technology_override") || null,
+      override_reason: value("override_reason") || null,
+      owner_user_id: value("owner_user_id") || null,
+    };
+  }
+
+  function fillBrief(brief) {
+    const form = $("briefForm");
+    const set = (name, val) => {
+      const node = form.elements[name];
+      if (!node) return;
+      if (node.type === "checkbox") node.checked = Boolean(val);
+      else if (node.tagName === "SELECT" && (val === undefined || val === null || val === "")) node.selectedIndex = 0;
+      else node.value = val ?? "";
+    };
+    const b = { user_roles: ["User"], languages: ["en"], ...brief };
+    ["client_name", "app_name", "purpose", "problem", "audience", "target_devices", "connectivity", "backend", "authentication",
+     "expected_users", "analytics", "monetization", "store_category", "notes", "min_android_api"].forEach(k => set(k, b[k]));
+    set("out_of_scope", (b.out_of_scope || []).join("\n"));
+    set("features", (b.features || []).map(x => [x.name, x.priority || "must", x.description, (x.capabilities || []).join(", "), (x.entities || []).join(", "), (x.roles || []).join(", ")].join(" | ")).join("\n"));
+    set("journeys", (b.journeys || []).map(j => [j.name, j.role || "", (j.steps || []).join(" > "), (j.features || []).join(", ")].join(" | ")).join("\n"));
+    set("entities", (b.entities || []).map(e => [e.name, (e.fields || []).join(", "), e.sensitive ? "yes" : "no", e.description || ""].join(" | ")).join("\n"));
+    ["user_roles", "screens", "integrations", "sensitive_data", "languages", "accessibility_needs", "team_skills", "future_platforms"].forEach(k => set(k, (b[k] || []).join(", ")));
+    set("existing_web_app", b.existing_web_app); set("crash_reporting", b.crash_reporting);
+    const brand = b.brand || {};
+    set("primary_color", (brand.primary_color || "#3355AA").toLowerCase()); set("secondary_color", brand.secondary_color || "");
+    set("personality", brand.personality || "friendly"); set("font_preference", brand.font_preference || "");
+    set("dark_mode", brand.dark_mode || "system"); set("tone_of_voice", brand.tone_of_voice || "");
+    set("technology_override", ""); set("override_reason", "");
+  }
+
+  async function loadSamples() {
+    const samples = await api("/specs/samples");
+    state.samplesLoaded = true;
+    const holder = $("sampleButtons");
+    holder.replaceChildren();
+    for (const sample of samples) {
+      const button = make("button", "button button-quiet", `Sample: ${sample.brief.app_name}`);
+      button.type = "button";
+      button.addEventListener("click", () => { state.spec = null; $("specResult").hidden = true; fillBrief(sample.brief); message("specMessage", `Loaded the ${sample.brief.client_name} sample brief. Change anything, then draft.`, true); });
+      holder.append(button);
+    }
+  }
+
+  async function downloadSpec(spec, button) {
+    setButtonLoading(button, true, "Preparing…");
+    try {
+      const response = await fetch(`/api/specs/${encodeURIComponent(spec.id)}/download`, { headers: { Authorization: `Bearer ${state.token}` } });
+      if (!response.ok) throw new Error(`Download failed (${response.status})`);
+      const url = URL.createObjectURL(await response.blob());
+      const link = make("a"); link.href = url; link.download = `${spec.app_name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-spec.zip`;
+      document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    } catch (error) { message("specMessage", error.message); }
+    finally { setButtonLoading(button, false); }
+  }
+
+  function renderSpec(spec) {
+    state.spec = spec;
+    const target = $("specResult");
+    target.hidden = false;
+    target.replaceChildren();
+    const s = spec.summary;
+    const summary = make("div", "spec-summary");
+    const row = (label, text) => { const p = make("div"); p.append(make("b", "", `${label}: `), document.createTextNode(text)); return p; };
+    const tech = spec.override_reason ? `${s.technology} (your choice; the brief pointed to ${technologyLabels[spec.recommended_technology]})` : s.technology;
+    const look = make("div"); look.append(make("b", "", "Look: "));
+    const swatch = make("span", "swatch"); swatch.style.background = s.primary_color; look.append(swatch, document.createTextNode(`${s.primary_color}, ${s.personality}`));
+    summary.append(
+      row("Status", spec.status === "draft" ? "Draft, waiting for your approval" : spec.status === "approved" ? `Approved by ${spec.approved_by}` : "Used for an app"),
+      row("Technology", tech), row("Structure", `${s.pattern}; ${s.navigation.replace("_", " ")} navigation`),
+      row("Data", s.data_strategy.replaceAll("_", " ")), look, row("Screens", s.screens.join(", ")),
+      row("Libraries", s.dependencies.filter(d => d.status === "auto").flatMap(d => d.packages).join(", ") || "none, platform built-ins only"),
+      row("Permissions", s.permissions.map(p => p.replace("android.permission.", "")).join(", ") || "none"),
+    );
+    target.append(summary);
+
+    const checks = make("div", "check-results");
+    if (spec.consistency.ok) checks.append(make("p", "ok", "The eight files agree with each other: every feature has a screen and a test, every library and permission is tied to a feature, and all colour pairs pass contrast."));
+    else { checks.append(make("p", "error", "The files disagree. Fix the brief and draft again:")); const ul = make("ul"); spec.consistency.problems.forEach(p => ul.append(make("li", "error", p))); checks.append(ul); }
+    target.append(checks);
+
+    const reasons = {};
+    if (spec.difference.length) {
+      const box = make("div");
+      box.append(make("p", "hint", "Close matches with earlier apps. Give a reason for each, or change the brief so this app fits its own client."));
+      for (const finding of spec.difference) {
+        const card = make("div", "finding");
+        card.append(make("p", "", finding.message));
+        const input = make("input"); input.placeholder = "Why both clients really need this (15+ characters)";
+        input.value = spec.acknowledgements?.[finding.id]?.reason || "";
+        input.disabled = spec.status !== "draft";
+        reasons[finding.id] = input;
+        card.append(input);
+        box.append(card);
+      }
+      target.append(box);
+    } else {
+      target.append(make("p", "hint", "No close match with any earlier app."));
+    }
+
+    const docs = make("div", "spec-docs");
+    for (const [name, text] of Object.entries(spec.documents)) {
+      if (name === "spec.json") continue;
+      const d = make("details"); d.append(make("summary", "", name), make("pre", "", text)); docs.append(d);
+    }
+    target.append(docs);
+
+    const actions = make("div", "app-actions");
+    const download = make("button", "button button-quiet", "Download the eight files");
+    download.type = "button";
+    download.addEventListener("click", () => downloadSpec(spec, download));
+    actions.append(download);
+    if (spec.status === "draft") {
+      const approve = make("button", "button button-primary", "Approve specification");
+      approve.type = "button";
+      approve.disabled = !spec.consistency.ok;
+      approve.addEventListener("click", async () => {
+        const acknowledgements = Object.fromEntries(Object.entries(reasons).map(([id, input]) => [id, input.value.trim()]));
+        setButtonLoading(approve, true, "Approving…");
+        try {
+          const approved = await api(`/specs/${encodeURIComponent(spec.id)}/approve`, { method: "POST", body: JSON.stringify({ acknowledgements }) });
+          renderSpec(approved);
+          useApprovedSpec(approved);
+          message("specMessage", "Approved. Step 2 now uses this specification.", true);
+        } catch (error) { message("specMessage", error.message); setButtonLoading(approve, false); }
+      });
+      actions.append(approve);
+    }
+    target.append(actions);
+  }
+
+  function useApprovedSpec(spec) {
+    $("appSpecId").value = spec.id;
+    $("appSpecStatus").textContent = `Using the approved specification for ${spec.app_name} (${spec.client_name}): ${spec.summary.technology}. The repository will hold its eight spec files and a project built from them.`;
+    $("appName").value = spec.app_name;
+    $("appName").readOnly = true;
+    $("appTechnology").value = spec.technology;
+    $("appTechnology").disabled = true;
+    if (spec.owner_user_id) $("appOwner").value = spec.owner_user_id;
+    if (!$("description").value) $("description").value = spec.brief.purpose;
+  }
+
+  function clearApprovedSpec() {
+    $("appSpecId").value = "";
+    $("appSpecStatus").textContent = "No approved specification yet. Draft and approve one in step 1. Only an existing repository can be registered without one.";
+    $("appName").readOnly = false;
+    $("appTechnology").disabled = false;
+  }
+
+  $("briefForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    const payload = readBrief(event.currentTarget);
+    setButtonLoading(button, true, "Designing this app…");
+    try {
+      const draft = state.spec?.status === "draft"
+        ? await api(`/specs/${encodeURIComponent(state.spec.id)}`, { method: "PUT", body: JSON.stringify(payload) })
+        : await api("/specs", { method: "POST", body: JSON.stringify(payload) });
+      renderSpec(draft);
+      message("specMessage", "Draft ready. Read the files, answer any close matches, then approve.", true);
+    } catch (error) { message("specMessage", error.message); }
+    finally { setButtonLoading(button, false); }
   });
 
   $("createAppForm").addEventListener("submit", async (event) => {
@@ -696,11 +918,19 @@
     const form = new FormData(formElement);
     const payload = Object.fromEntries(form.entries());
     const submitButton = formElement.querySelector('button[type="submit"]');
-    for (const key of ["description", "source_repository", "owner_user_id"]) if (!payload[key]) delete payload[key];
+    for (const key of ["description", "source_repository", "owner_user_id", "spec_id"]) if (!payload[key]) delete payload[key];
+    if (payload.spec_id) { payload.name = $("appName").value; delete payload.technology; }
+    if (!payload.spec_id && !payload.source_repository) {
+      message("createMessage", "New apps start from their own approved specification. Draft and approve one in step 1, or give an existing repository.");
+      return;
+    }
     setButtonLoading(submitButton, true, "Creating app & signing identity…");
     try {
       await api("/apps", { method: "POST", body: JSON.stringify(payload) });
       formElement.reset();
+      clearApprovedSpec();
+      state.spec = null;
+      $("specResult").hidden = true;
       message("createMessage", "App created with a new unique keystore, certificate, signing identity and System ID. Private GitHub repository and signing credentials are configured.", true);
       await loadApps();
     } catch (error) {

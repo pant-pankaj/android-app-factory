@@ -27,7 +27,9 @@ CERTIFICATE_FIELDS = {
 
 
 def app_payload(name: str, package_id: str, **extra) -> dict:
-    return {"name": name, "package_id": package_id, **CERTIFICATE_FIELDS, **extra}
+    """An app registered from an existing repository (new repositories need an approved spec)."""
+    repo = {"source_repository": f"https://github.com/pant-pankaj/{package_id.replace('.', '-')}"}
+    return {"name": name, "package_id": package_id, **CERTIFICATE_FIELDS, **repo, **extra}
 
 
 class FakeVault:
@@ -56,9 +58,21 @@ class FakeGitHub:
 
     created: ClassVar[list[dict]] = []
 
-    def generate_android_repository(self, name, package_id, description, technology="native", app_name=None):
-        FakeGitHub.created.append({"package_id": package_id, "technology": technology, "app_name": app_name})
+    documents: ClassVar[list[dict]] = []
+
+    def generate_android_repository(self, name, package_id, description, technology="native", app_name=None,
+                                    spec=None, documents=None):
+        from app import starters
+        from app.specs.consistency import check_project
+
+        files = starters.get(technology).files(package_id, app_name, spec=spec)
+        assert spec is None or check_project(spec, files) == []
+        FakeGitHub.created.append({"package_id": package_id, "technology": technology, "app_name": app_name,
+                                   "files": sorted({**files, **(documents or {})}), "spec": spec})
         return f"pant-pankaj/{name}", "main"
+
+    def add_spec_documents(self, full_name, branch, documents):
+        FakeGitHub.documents.append({"repo": full_name, "files": sorted(documents)})
 
     def provision_app_variables(self, *args, **kwargs):
         return None

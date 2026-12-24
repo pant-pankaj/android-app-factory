@@ -18,8 +18,11 @@ class AppCreate(BaseModel):
     certificate_city: str = Field(min_length=1, max_length=128)
     certificate_state: str = Field(min_length=1, max_length=128)
     certificate_country: str = Field(min_length=2, max_length=2)
-    technology: Literal["native", "flutter", "maui", "react_native", "capacitor"] = "native"
+    # Taken from the approved specification for new apps; only needed for an existing repository.
+    technology: Literal["native", "flutter", "maui", "react_native", "capacitor"] | None = None
     owner_user_id: str | None = Field(default=None, max_length=36)
+    # Approved specification this app is generated from (required when no repository is given).
+    spec_id: str | None = Field(default=None, max_length=36)
 
     @field_validator("package_id")
     @classmethod
@@ -76,6 +79,7 @@ class AppRead(BaseModel):
     certificate_serial_number: str | None = None
     certificate_validity_days: int | None = None
     technology: str | None = "native"
+    spec_id: str | None = None
     owner_user_id: str | None = None
     owner_username: str | None = None
     owner_display_name: str | None = None

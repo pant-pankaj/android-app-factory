@@ -88,3 +88,20 @@ button[aria-busy="true"]{cursor:progress}
 .check-results{margin:10px 0;padding:10px 14px;border-radius:12px;background:#0b1220;border:1px solid #ffffff14;font-size:13px}.check-results li{margin:4px 0}.check-results .error{color:#fca5a5}.check-results .warning{color:#fcd34d}.check-results .ok{color:#86efac}
 @media(max-width:760px){.client-form{grid-template-columns:1fr}}
 .content-grid.single{grid-template-columns:1fr}.owner-row select{margin-left:6px;max-width:320px}
+
+/* Client brief and specification */
+.spec-panel{margin-bottom:20px}.brief-form fieldset{border:1px solid #27364b;border-radius:12px;margin:16px 0 0;padding:6px 16px 16px}
+.brief-form legend{padding:0 6px;color:#d7e3f4;font-weight:700;font-size:14px}
+.brief-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px}
+.brief-form select,.spec-result select{width:100%;border:1px solid #34465f;border-radius:10px;background:#0b1525;color:#f2f6fb;padding:11px 12px;font:inherit}
+.brief-form input[type=color]{height:46px;padding:4px}
+.brief-checks{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}.brief-checks .export-option{margin:0}
+.brief-form>.button{margin-top:18px}
+.spec-result{margin-top:18px;display:grid;gap:14px}
+.spec-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;padding:14px;border:1px solid #354a64;border-radius:12px;background:#101d2e;font-size:13px}
+.spec-summary b{color:#d7e3f4}.swatch{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px;border:1px solid #ffffff33}
+.spec-docs details{border:1px solid #2c4058;border-radius:10px;background:#0d1929;margin-top:8px}
+.spec-docs summary{cursor:pointer;padding:10px 12px;font-weight:650;font-size:13px}
+.spec-docs pre{margin:0;padding:12px;max-height:420px;overflow:auto;white-space:pre-wrap;font:12px/1.5 ui-monospace,SFMono-Regular,monospace;color:#cbd8ea;border-top:1px solid #2c4058}
+.finding{padding:12px;border:1px solid #6b5a22;border-radius:10px;background:#1f1b0e;font-size:13px}.finding input{margin-top:8px}
+@media(max-width:760px){.brief-grid,.spec-summary,.brief-checks{grid-template-columns:1fr}}

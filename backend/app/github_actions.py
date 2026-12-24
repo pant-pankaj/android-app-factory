@@ -14,6 +14,7 @@ from nacl.public import PublicKey, SealedBox
 
 from app import starters
 from app.settings import settings
+from app.specs.consistency import check_project
 
 API = "https://api.github.com"
 API_VERSION = "2022-11-28"
@@ -170,14 +171,51 @@ class GitHubActions:
     def generate_android_repository(
         self, name: str, package_id: str, description: str,
         technology: str = "native", app_name: str | None = None,
+        spec: dict | None = None, documents: dict[str, str] | None = None,
     ) -> tuple[str, str]:
-        repo = self.create_private_repository(name, description)
+        starter = starters.get(technology)
+        files = starter.files(package_id, app_name or description, spec=spec)
+        if spec is not None:
+            problems = check_project(spec, files)
+            if problems:  # checked before the repository exists, so nothing is left half-made
+                raise GitHubIntegrationError("Generated project does not match its specification: " + "; ".join(problems))
+            files = {**files, **(documents or {})}
+        repo = self.create_private_repository(name, description[:350])
         full_name = repo["full_name"]
         branch = repo.get("default_branch") or "main"
-        starter = starters.get(technology)
-        for path, content in starter.files(package_id, app_name or description).items():
-            self.put_file(full_name, branch, path, content, "Create starter project")
+        message = "Create app from its approved specification" if spec is not None else "Create starter project"
+        for path, content in files.items():
+            if path == "README.md":
+                self.put_or_replace_file(full_name, branch, path, content, message)
+            else:
+                self.put_file(full_name, branch, path, content, message)
         return full_name, branch
+
+    def put_or_replace_file(self, full_name: str, branch: str, path: str, content: str, message: str) -> None:
+        """Write a file, replacing one GitHub created (auto_init adds a README.md)."""
+        try:
+            existing = self.client.get(f"/repos/{full_name}/contents/{path}", params={"ref": branch})
+        except httpx.HTTPError as exc:
+            raise GitHubIntegrationError(f"Could not inspect {path}: {type(exc).__name__}") from exc
+        body = {"message": message, "content": base64.b64encode(content.encode("utf-8")).decode("ascii"), "branch": branch}
+        if existing.status_code < 400:
+            body["sha"] = existing.json()["sha"]
+        elif existing.status_code != 404:
+            raise GitHubIntegrationError(f"Could not inspect {path} (HTTP {existing.status_code})")
+        self._request("PUT", f"/repos/{full_name}/contents/{path}", json=body)
+
+    def add_spec_documents(self, full_name: str, branch: str, documents: dict[str, str]) -> None:
+        """Add the specification files to an existing repository, never overwriting its own."""
+        for name, content in documents.items():
+            path = f"spec/{name}"
+            try:
+                existing = self.client.get(f"/repos/{full_name}/contents/{path}", params={"ref": branch})
+            except httpx.HTTPError as exc:
+                raise GitHubIntegrationError(f"Could not inspect {path}: {type(exc).__name__}") from exc
+            if existing.status_code == 404:
+                self.put_file(full_name, branch, path, content, "Add the app's approved specification")
+            elif existing.status_code >= 400:
+                raise GitHubIntegrationError(f"Could not inspect {path} (HTTP {existing.status_code})")
 
     def prepare_repository(self, full_name: str, signing: dict[str, str]) -> tuple[str, str]:
         repo = self.get_repository(full_name)

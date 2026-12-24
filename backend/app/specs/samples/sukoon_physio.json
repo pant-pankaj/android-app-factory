@@ -1,0 +1,37 @@
+{
+  "client_name": "Sukoon Physiotherapy Clinic",
+  "app_name": "Sukoon Care",
+  "purpose": "Let clinic patients book physiotherapy sessions, follow their home exercise plan and get reminders, linked to the clinic's existing booking system.",
+  "problem": "Patients phone the front desk to book and forget their home exercises between sessions, which slows recovery.",
+  "audience": "Adult patients of a city physiotherapy clinic, many recovering from surgery or sports injuries.",
+  "out_of_scope": ["Video consultations", "Insurance claims"],
+  "features": [
+    {"name": "Book session", "description": "Pick a therapist, date and free slot and confirm a booking.", "priority": "must", "entities": ["Appointment", "Therapist"]},
+    {"name": "My appointments", "description": "See upcoming and past sessions and cancel or reschedule one.", "priority": "must", "entities": ["Appointment"]},
+    {"name": "Exercise plan", "description": "Follow the home exercises the therapist assigned, with pictures and repetitions, and tick them off.", "priority": "must", "entities": ["ExercisePlan"]},
+    {"name": "Reminders", "description": "Get a reminder before each session and at the patient's chosen exercise time.", "priority": "should", "capabilities": ["local_notifications"], "entities": ["Appointment"]}
+  ],
+  "user_roles": ["Patient"],
+  "journeys": [
+    {"name": "Book a follow-up", "role": "Patient", "steps": ["Sign in with phone number", "Open Book session", "Choose therapist", "Pick a slot", "Confirm"], "features": ["Book session"]},
+    {"name": "Daily exercises", "role": "Patient", "steps": ["Get reminder", "Open Exercise plan", "Tick off each exercise"], "features": ["Reminders", "Exercise plan"]}
+  ],
+  "entities": [
+    {"name": "Appointment", "fields": ["therapist", "start_time", "status", "notes"], "sensitive": true, "description": "A booked session; reveals that the person is receiving treatment."},
+    {"name": "Therapist", "fields": ["name", "speciality", "photo_url"]},
+    {"name": "ExercisePlan", "fields": ["exercise", "image", "repetitions", "done_dates"], "sensitive": true, "description": "Prescribed exercises; health information."}
+  ],
+  "brand": {"primary_color": "#0F766E", "secondary_color": "#F2A65A", "personality": "calm", "font_preference": "Nunito Sans", "dark_mode": "system", "tone_of_voice": "Warm, reassuring, never clinical"},
+  "target_devices": "mainstream",
+  "connectivity": "mostly_online",
+  "backend": "existing_api",
+  "integrations": ["Clinic booking system API"],
+  "authentication": "phone_otp",
+  "sensitive_data": ["health"],
+  "languages": ["en"],
+  "accessibility_needs": ["Works with TalkBack", "Readable for older patients"],
+  "team_skills": ["javascript_react"],
+  "future_platforms": ["ios"],
+  "expected_users": "thousands",
+  "store_category": "Medical"
+}

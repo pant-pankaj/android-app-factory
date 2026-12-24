@@ -33,6 +33,8 @@ class AppProject(Base):
     github_default_branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # "native", "flutter" or "maui"; NULL on apps created before technologies existed (= native).
     technology: Mapped[str | None] = mapped_column(String(24), nullable=True, default="native")
+    # Approved specification the app was generated from (NULL for apps created before specs).
+    spec_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     # Client account that owns this app; NULL = visible to administrators only.
     owner_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -48,6 +50,30 @@ class AppProject(Base):
     @property
     def owner_display_name(self) -> str | None:
         return (self.owner.display_name or self.owner.username) if self.owner else None
+
+
+class AppSpec(Base):
+    """One app's specification: the client brief, the derived spec, and its approval."""
+
+    __tablename__ = "app_specs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    app_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    client_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    owner_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    technology: Mapped[str] = mapped_column(String(24), nullable=False)
+    brief_json: Mapped[str] = mapped_column(Text, nullable=False)
+    spec_json: Mapped[str] = mapped_column(Text, nullable=False)
+    technology_override: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    override_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # draft -> approved -> used (an app was generated from it)
+    status: Mapped[str] = mapped_column(String(16), default="draft", nullable=False)
+    acknowledgements_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    approved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    app_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class BuildJob(Base):
