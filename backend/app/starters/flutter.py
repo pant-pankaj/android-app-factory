@@ -405,7 +405,14 @@ def workflow() -> str:
             flutter create . --platforms=android --project-name "$NAME" --org "${AAF_APPLICATION_ID%.*}"
 """ + _PATCH_SCRIPT + """            AAF_MANIFEST=android/app/src/main/AndroidManifest.xml
             AAF_GRADLE_FILES="android/app/build.gradle.kts android/app/build.gradle"
-""" + FACTORY_ANDROID_PATCH + """          fi
+""" + FACTORY_ANDROID_PATCH + """            if [[ -f .factory/android.json ]]; then
+              # Android's release lint crashes on some plugin sources (a lint tool bug, e.g. on
+              # image_picker_android), which would fail the build; run lint during development instead.
+              for f in android/app/build.gradle.kts android/app/build.gradle; do
+                if [[ -f "$f" ]]; then printf '\\nandroid {\\n    lint {\\n        checkReleaseBuilds = false\\n    }\\n}\\n' >> "$f"; fi
+              done
+            fi
+          fi
           flutter pub get
       - name: Build APK
         if: inputs.build_type == 'apk'
