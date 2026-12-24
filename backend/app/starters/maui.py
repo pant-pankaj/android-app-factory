@@ -6,17 +6,25 @@ The app is signed by MSBuild during `dotnet publish` with the app's own upload k
 
 from xml.sax.saxutils import escape
 
-from app.starters.common import HEADER, SIGNING_ENV, SIGNING_SETUP, VERIFY_AND_UPLOAD, identifier
+from app.starters.common import (
+    HEADER,
+    SIGNING_ENV,
+    SIGNING_SETUP,
+    VERIFY_AND_UPLOAD,
+    Look,
+    identifier,
+)
 from app.starters.scaffold import plan, screen_note
 
 LABEL = ".NET MAUI"
 TARGET_FRAMEWORK = "net10.0-android"
 
 
-def files(package_id: str, app_name: str = "Android App", spec: dict | None = None) -> dict[str, str]:
+def files(package_id: str, app_name: str = "Android App", look: Look = Look(),
+          spec: dict | None = None) -> dict[str, str]:
     if spec is not None:
         return _spec_files(package_id, app_name, spec)
-    return _legacy_files(package_id, app_name)
+    return _legacy_files(package_id, app_name, look)
 
 
 def _cs(text: str) -> str:
@@ -261,7 +269,7 @@ publish/
     }
 
 
-def _legacy_files(package_id: str, app_name: str) -> dict[str, str]:
+def _legacy_files(package_id: str, app_name: str, look: Look) -> dict[str, str]:
     ns = identifier(app_name, lower=False)
     title = escape(app_name)
     label = app_name.replace("\\", "\\\\").replace('"', '\\"')
@@ -310,9 +318,11 @@ public class App : Application
         new(new ContentPage
         {{
             Title = "{label}",
+            BackgroundColor = Color.FromArgb("{look.background}"),
             Content = new Label
             {{
-                Text = "Your app is ready to customize.",
+                Text = "{label}",
+                TextColor = Color.FromArgb("{look.primary}"),
                 FontSize = 20,
                 HorizontalOptions = LayoutOptions.Center,
                 VerticalOptions = LayoutOptions.Center,
@@ -353,7 +363,6 @@ public class MainApplication : MauiApplication
         "Platforms/Android/AndroidManifest.xml": """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <application android:allowBackup="false" android:supportsRtl="true" />
-  <uses-permission android:name="android.permission.INTERNET" />
 </manifest>
 """,
         ".gitignore": """bin/
@@ -389,8 +398,8 @@ def workflow() -> str:
         shell: bash
         run: |
           set -euo pipefail
-          PROJECT="$(find . -maxdepth 2 -name '*.csproj' -not -path './publish/*' | sort | head -n 1)"
-          test -n "$PROJECT" || { echo "::error::No .csproj found"; exit 1; }
+          PROJECT="$(find . -maxdepth 4 -name '*.csproj' -not -path './publish/*' -exec grep -q '<UseMaui>true' {} \\; -exec grep -q 'net[0-9.]*-android' {} \\; -print | sort | head -n 1)"
+          test -n "$PROJECT" || { echo "::error::No .NET MAUI project targeting Android found"; exit 1; }
           TFM="$(grep -o 'net[0-9.]*-android' "$PROJECT" | head -n 1)"
           test -n "$TFM" || { echo "::error::$PROJECT does not target Android"; exit 1; }
           echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"

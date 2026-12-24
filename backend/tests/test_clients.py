@@ -13,6 +13,7 @@ from test_api import FakeGitHub, FakeVault, app_payload
 
 import app.routers.apps as apps_router
 import app.routers.auth as auth_router
+import app.routers.exports as exports_router
 import app.routers.jobs as jobs_router
 from app.database import Base, get_db
 from app.main import app
@@ -46,6 +47,7 @@ def client(monkeypatch) -> Generator[TestClient, None, None]:
     monkeypatch.setattr(apps_router, "KeystoreVault", FakeVault)
     monkeypatch.setattr(apps_router, "ensure_signing_identity", lambda *args, **kwargs: None)
     monkeypatch.setattr(apps_router, "GitHubActions", FakeGitHub)
+    monkeypatch.setattr(exports_router, "GitHubActions", FakeGitHub)
     monkeypatch.setattr(jobs_router, "GitHubActions", FakeGitHub)
     auth_router._failures.clear()
     FakeGitHub.created.clear()
@@ -82,6 +84,7 @@ def test_clients_only_see_their_own_apps(client: TestClient) -> None:
     assert created.status_code == 201, created.text
     assert created.json()["technology"] == "maui"
     assert created.json()["owner_username"] == "alice"
+    assert ".NET MAUI" in FakeGitHub.created[-1]["files"]["TECH_STACK.md"]
     hidden = client.post("/api/apps", headers=admin, json=app_payload("Internal", "com.me.internal"))
     assert hidden.json()["technology"] == "native"
 
@@ -187,6 +190,7 @@ def test_every_technology_keeps_the_factory_workflow_contract(technology: str) -
 def test_flutter_and_maui_starters_use_the_app_identity() -> None:
     project = flutter.files("com.bob.movies", "Bob's Movie Night!")
     assert project["pubspec.yaml"].startswith("name: bob_s_movie_night\n")
+    assert "class BobSMovieNightRoot" in project["lib/main.dart"]
     assert "Bob's Movie Night!" in project["lib/main.dart"]
     csharp = maui.files("com.alice.restaurant", "2 Spoons & Co")
     csproj = csharp["App2SpoonsCo.csproj"]

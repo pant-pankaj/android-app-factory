@@ -3,7 +3,8 @@
     python -m app.starters <technology> <package_id> "<App name>" <output_dir> [brief.json]
 
 With a brief, the project is generated from that brief's specification (as the Factory
-does for real apps) and the eight specification files are written to spec/. Pass
+does for real apps) and the eight specification files are written at the project root, with the
+specification itself in .factory/spec.json. Pass
 `auto` as the technology to use the specification's own choice; any other technology
 is recorded as an override. Without a brief, the old fixed starter is written.
 """
@@ -36,7 +37,8 @@ def main(argv: list[str]) -> int:
         if problems:
             print("\n".join(problems), file=sys.stderr)
             return 1
-        files = {**files, **{f"spec/{n}": t for n, t in docs.items()}, "README.md": render_readme(spec)}
+        docs = {(".factory/spec.json" if n == "spec.json" else n): t for n, t in docs.items()}
+        files = {**files, **docs, "README.md": render_readme(spec)}
         print(json.dumps({"technology": technology}))
     else:
         files = TECHNOLOGIES[technology].files(package_id, app_name)

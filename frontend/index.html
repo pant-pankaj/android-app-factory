@@ -155,7 +155,7 @@
         <h2 id="createTitle">Create an Android app</h2>
         <form id="createAppForm" class="stack-form">
           <input type="hidden" id="appSpecId" name="spec_id">
-          <p id="appSpecStatus" class="identity-profile">No approved specification yet. Draft and approve one in step 1. Only an existing repository can be registered without one.</p>
+          
           <label for="appTechnology">Technology</label>
           <select id="appTechnology" name="technology">
             <option value="native">Native Android (Kotlin/Java)</option>
@@ -172,10 +172,59 @@
           <input id="appName" name="name" maxlength="120" placeholder="My Android App" required>
           <label for="packageId">Android application ID</label>
           <input id="packageId" name="package_id" placeholder="com.example.myapp" pattern="[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+" required>
-          <label for="sourceRepository">Existing private GitHub repository (optional; leave blank to create one automatically)</label>
-          <input id="sourceRepository" name="source_repository" type="url" placeholder="https://github.com/owner/repository">
-          <label for="description">Description (optional)</label>
-          <textarea id="description" name="description" rows="3" maxlength="4000" placeholder="What does this app do?"></textarea>
+          <label for="description">Short description (optional)</label>
+          <textarea id="description" name="description" rows="2" maxlength="4000" placeholder="One or two sentences for the app list"></textarea>
+          <label for="appSource">Source code</label>
+          <select id="appSource">
+            <option value="spec">From the approved specification, with a project that builds</option>
+            <option value="spec_only">From the approved specification, specification files only</option>
+            <option value="new">New repository from a hand-written brief (specifications only)</option>
+            <option value="scaffold">New repository from a hand-written brief, with a one-screen scaffold</option>
+            <option value="existing">Register an existing GitHub repository</option>
+          </select>
+          <p id="sourceHint" class="hint"></p>
+          <p id="appSpecStatus" class="identity-profile">No approved specification yet. Draft and approve one in step 1, or choose another source below.</p>
+          <fieldset id="existingFields" class="source-fields" hidden disabled>
+            <legend>Existing repository</legend>
+            <label for="sourceRepository">Private GitHub repository</label>
+            <input id="sourceRepository" name="source_repository" type="url" placeholder="https://github.com/owner/repository" required>
+            <button id="checkRepository" class="button button-quiet" type="button">Check repository</button>
+            <div id="repositoryResult" role="status"></div>
+          </fieldset>
+          <fieldset id="briefFields" class="source-fields">
+            <legend>Product brief</legend>
+            <p class="hint">Your answers become the app's eight specification files. Nothing is filled in for you.</p>
+            <label for="brief_purpose">What the app does and why</label>
+            <textarea id="brief_purpose" data-brief="purpose" rows="2" minlength="20" maxlength="4000" placeholder="The problem it solves and what makes it worth installing" required></textarea>
+            <label for="brief_audience">Who it is for</label>
+            <textarea id="brief_audience" data-brief="audience" rows="2" minlength="20" maxlength="4000" placeholder="Who uses it, when and where" required></textarea>
+            <label for="brief_features">Features, one per line</label>
+            <textarea id="brief_features" data-brief="features" rows="3" data-list maxlength="4000" placeholder="Reserve a table&#10;Reorder a past meal" required></textarea>
+            <label for="brief_screens">Screens, one per line</label>
+            <textarea id="brief_screens" data-brief="screens" rows="3" data-list maxlength="4000" placeholder="Menu: browse by course&#10;Basket: change quantities" required></textarea>
+            <label for="brief_design">Look and feel</label>
+            <textarea id="brief_design" data-brief="design" rows="2" minlength="20" maxlength="4000" placeholder="Mood, typography, icons, light or dark, reference apps" required></textarea>
+            <div class="colour-row">
+              <div><label for="brief_primary_color">Primary colour (optional)</label><input id="brief_primary_color" data-brief="primary_color" pattern="#[0-9A-Fa-f]{6}" placeholder="#AA3300"></div>
+              <div><label for="brief_background_color">Background colour (optional)</label><input id="brief_background_color" data-brief="background_color" pattern="#[0-9A-Fa-f]{6}" placeholder="#FFF4E0"></div>
+            </div>
+            <label for="brief_architecture">Architecture</label>
+            <textarea id="brief_architecture" data-brief="architecture" rows="2" minlength="20" maxlength="4000" placeholder="How the code is organised and the main decisions for this app" required></textarea>
+            <label for="brief_technology_reason">Why this technology suits it</label>
+            <textarea id="brief_technology_reason" data-brief="technology_reason" rows="2" minlength="20" maxlength="4000" placeholder="Device features, team skills, offline use, performance" required></textarea>
+            <label for="brief_dependencies">Libraries and what each is for, one per line (optional)</label>
+            <textarea id="brief_dependencies" data-brief="dependencies" rows="2" data-list maxlength="4000" placeholder="room: offline bookings"></textarea>
+            <label for="brief_data_and_api">Data and services</label>
+            <textarea id="brief_data_and_api" data-brief="data_and_api" rows="2" minlength="20" maxlength="4000" placeholder="What is stored, where, and which services it talks to" required></textarea>
+            <label for="brief_privacy">Personal data and security</label>
+            <textarea id="brief_privacy" data-brief="privacy" rows="2" minlength="20" maxlength="4000" placeholder="What is collected, how it is protected, how it is deleted" required></textarea>
+            <label for="brief_permissions">Android permissions and why, one per line (optional)</label>
+            <textarea id="brief_permissions" data-brief="permissions" rows="2" data-list maxlength="4000" placeholder="CAMERA: scan the table code"></textarea>
+            <label for="brief_acceptance">What must work before release, one per line</label>
+            <textarea id="brief_acceptance" data-brief="acceptance" rows="3" data-list maxlength="4000" placeholder="A booking made offline is sent when the phone reconnects" required></textarea>
+            <label for="brief_release">Release plan</label>
+            <textarea id="brief_release" data-brief="release" rows="2" minlength="20" maxlength="4000" placeholder="Testers, countries, first version, update routine" required></textarea>
+          </fieldset>
           <h3>New signing identity &amp; certificate</h3>
           <p class="hint">A new unique JKS keystore and X.509 certificate will be generated for every app. These details become part of the permanent certificate and cannot be edited after creation.</p>
           <label for="certificateCommonName">Certificate owner / full name (CN)</label>

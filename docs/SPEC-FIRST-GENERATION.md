@@ -47,12 +47,16 @@ starter screen, palette, navigation, dependency set or permission list.
    finding that needs a written reason before approval, or a changed brief. The aim is
    that each app genuinely fits its own client; it does not try to hide who built it.
 6. **Approval** (`POST /api/specs/{id}/approve`), then **create the app** with `spec_id`.
-   A new repository receives `spec/` (the eight files and `spec.json`), a README that
-   links them, and a project generated from the specification: theme files from the
-   tokens, one labelled placeholder per screen in the chosen navigation, exactly the
-   planned packages and exactly the permissions in the register. The generated project
-   is checked against the specification before the repository is created. A
-   specification produces one app only.
+   A new repository receives the eight files at its root (where the repository check
+   in `repo_check.py` expects them), the specification itself in `.factory/spec.json`, a
+   README that links them, and a project generated from the specification: theme files
+   from the tokens, one labelled placeholder per screen in the chosen navigation, exactly
+   the planned packages and exactly the permissions in the register. The project is on
+   by default so the repository can build a signed APK or AAB straight away; set
+   `include_scaffold: false` for the files alone. The generated project is checked
+   against the specification before the repository is created. A specification
+   produces one app only. All projects target and compile against API 36; the native
+   project is Kotlin with the Android Gradle Plugin 9.2.
 
 ## What is still developer work
 
@@ -62,8 +66,19 @@ fonts need licensed font files. Packages marked *manual* need the client's keys 
 version check. For Expo and Capacitor, framework-matched packages are resolved on the
 first build; commit the lock file afterwards.
 
-## Existing apps
+## Other ways to add an app
 
-Apps registered from an existing repository can still be created without a
-specification. When a specification is given, its files are added under `spec/` only
-where they do not already exist.
+- **Hand-written brief** (`brief` instead of `spec_id`): the eight files carry the
+  brief's answers as written (`app/specs/handwritten.py`). The optional one-screen
+  scaffold uses the brief's colours, with the text colour darkened or lightened until it
+  meets WCAG AA on the background. Nothing is derived or cross-checked, so prefer an
+  approved specification for new clients.
+- **Existing repository**: the repository brings its own eight files, which
+  `docs/REGISTER-EXISTING-REPO.md` describes. A specification cannot be combined with an
+  existing repository.
+
+Whichever way an app arrives, the separation check (`distinctness.py`) compares it with
+the Factory's other apps: spec text that is mostly shared, identical code files or an
+identical set of four or more dependencies are flagged. Generated documents are written
+around each app's own name, purpose, brand and plan so that two derived apps do not
+trip it.

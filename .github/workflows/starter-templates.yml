@@ -45,7 +45,8 @@ jobs:
           RESULT="$(python -m app.starters ${{ matrix.pick }} com.factorytest.starter "$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["app_name"])' app/specs/samples/${{ matrix.brief }}.json)" "$RUNNER_TEMP/project" app/specs/samples/${{ matrix.brief }}.json)"
           echo "$RESULT"
           test "$(python -c 'import json,sys; print(json.loads(sys.argv[1])["technology"])' "$RESULT")" = "${{ matrix.technology }}"
-          ls "$RUNNER_TEMP/project/spec"
+          ls "$RUNNER_TEMP/project/APP_SPEC.md" "$RUNNER_TEMP/project/.factory/spec.json"
+          python -m app.repo_check "$RUNNER_TEMP/project" "${{ matrix.technology }}" com.factorytest.starter
           echo "JAVA_VERSION=$(python -c 'from app.starters import java_version; print(java_version("${{ matrix.technology }}"))')" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
@@ -57,7 +58,7 @@ jobs:
       - if: matrix.technology == 'native'
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.4.1'
       - if: matrix.technology == 'flutter'
         uses: subosito/flutter-action@v2
         with:

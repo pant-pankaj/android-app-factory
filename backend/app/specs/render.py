@@ -68,7 +68,7 @@ def _header(spec: dict, filename: str, title: str, context: dict) -> str:
     return (f"# {title}: {app['name']}\n\n"
             f"> Specification pack for **{app['name']}** (client: {app['client']}). "
             f"Spec version {spec['version']}, {status_text}.  \n"
-            f"> Every ID links to the file that defines it. Related: {related}\n")
+            f"> Every ID in {app['name']}'s specification links to the file that defines it. Related: {related}\n")
 
 
 def _index(spec: dict, kind: str) -> dict[str, list[str]]:
@@ -106,8 +106,7 @@ def app_spec(spec: dict, context: dict) -> str:
     if app["out_of_scope"]:
         parts.append("## Out of scope\n\n" + "\n".join(f"- {x}" for x in app["out_of_scope"]) + "\n")
     parts.append("## Roles\n\n" + "\n".join(f"- {anchor(r['id'])}**{r['id']} {r['name']}**" for r in spec["roles"]) + "\n")
-    parts.append("## Features\n\nEach feature lists the data it uses, the screens that show it, what it needs from the "
-                 "device or libraries, and the tests that prove it.\n")
+    parts.append(f"## Features\n\n{app['name']} has {len(spec['features'])} features for {len(spec['roles'])} role(s).\n")
     for f in spec["features"]:
         parts.append(
             f"### {anchor(f['id'])}{f['id']} {f['name']} ({f['priority']})\n\n{f['description']}\n\n"
@@ -129,8 +128,7 @@ def app_spec(spec: dict, context: dict) -> str:
         [anchor(s["id"]) + s["id"], s["title"], s["purpose"], refs(s["features"]), "yes" if s["top_level"] else "no",
          refs(tests.get(s["id"], []))] for s in spec["screens"]]) + "\n")
     acc = [t for t in spec["tests"] if t["kind"] == "acceptance"]
-    parts.append("## Acceptance criteria\n\nThe app is accepted when every test below passes (details in "
-                 "[TEST_PLAN.md](TEST_PLAN.md)):\n\n" + "\n".join(f"- {ref(t['id'])} {t['title']}" for t in acc) + "\n")
+    parts.append(f"## Acceptance criteria\n\n{app['name']} is accepted when these pass ([TEST_PLAN.md](TEST_PLAN.md)):\n\n" + "\n".join(f"- {ref(t['id'])} {t['title']}" for t in acc) + "\n")
     parts.append("## Quality requirements\n\n"
                  f"- Devices: {app['target_devices'].replace('_', ' ')}; minimum Android API {spec['release']['min_sdk']} ([RELEASE.md](RELEASE.md))\n"
                  f"- Connectivity: {app['connectivity'].replace('_', ' ')} ({ref('ADR-02')})\n"
@@ -155,12 +153,11 @@ def design_system(spec: dict, context: dict) -> str:
         f"- Secondary colour: `{d['brand_secondary']}` ({d['secondary_source']})\n"
         f"- Personality: **{d['personality']}**\n"
         f"- Theme modes: {', '.join(d['color'])} ({d['dark_mode'].replace('_', ' ')})\n\n"
-        f"These tokens belong to this app only ({ref('ADR-07')}). They are generated into `{THEME_FILES[tech]}`; "
-        "change them here first, then in code.\n")
+        f"Tokens for {spec['app']['name']} only ({ref('ADR-07')}), generated into `{THEME_FILES[tech]}`.\n")
     names = list(next(iter(d["color"].values())).keys())
     modes = list(d["color"])
     parts.append("## Colour tokens\n\n" + _table(["Token"] + modes, [[f"`{n}`"] + [f"`{d['color'][m][n]}`" for m in modes] for n in names]) + "\n")
-    parts.append("## Contrast\n\nEvery text pair meets WCAG AA (4.5:1; 3:1 for UI parts). Checked by "
+    parts.append(f"## Contrast\n\nWCAG AA for {spec['app']['name']}: 4.5:1 for text, 3:1 for UI parts. Checked by "
                  f"{refs([t['id'] for t in spec['tests'] if t['kind'] == 'accessibility'])}.\n\n" +
                  _table(["Mode", "Foreground", "Background", "Ratio", "Minimum", "Passes"],
                         [[r["mode"], r["foreground"], r["background"], r["ratio"], r["minimum"], "yes" if r["passes"] else "NO"]
@@ -185,9 +182,9 @@ def design_system(spec: dict, context: dict) -> str:
         ["Text input", "`surface` fill, `outline` border, `on_surface` text, label always visible, error in `error`"],
         ["Card / list row", f"`surface` on `background`, radius {s['radius_large']} dp, padding {d['spacing']['scale'][3]} dp"],
         ["Navigation", f"{nav} ({ref('ADR-03')}); active item in `primary`, inactive in `on_surface_muted`"],
-        ["Empty state", "Plain sentence saying what will appear and the one action that adds it"],
-        ["Loading", "Skeleton rows in `surface_variant`; no spinner longer than 1 s without text"],
-        ["Error", "`error` text with what happened and what to do next; never a raw error code"],
+        ["Empty state", f"One sentence in {d['typography']['sizes']['body']} sp `on_surface_muted`"],
+        ["Loading", f"Rows in `surface_variant`, radius {s['radius_medium']} dp"],
+        ["Error", f"`error` text at {d['typography']['sizes']['body']} sp with the next step"],
     ]) + "\n")
     parts.append("## Screen inventory\n\n" + _table(["Screen", "Purpose"], [[ref(x["id"]) + " " + x["title"], x["purpose"]] for x in spec["screens"]]) + "\n")
     return "\n".join(parts)
@@ -207,17 +204,18 @@ def architecture(spec: dict, context: dict) -> str:
     parts.append("## Modules\n\n" + _table(["Module", "Features", "Entities"],
                                           [[f"`{m['name']}`", refs(m["features"]), refs(m["entities"])] for m in a["modules"]]) + "\n")
     parts.append("## Boundaries\n\n"
-                 f"- Device permissions are requested only by the modules whose features need them ([SECURITY_PRIVACY.md](SECURITY_PRIVACY.md): {refs([p['id'] for p in spec['permissions']])}).\n"
-                 f"- Libraries are used only by the needs listed in [TECH_STACK.md](TECH_STACK.md) ({refs([d['id'] for d in spec['dependencies']])}).\n"
-                 "- The build and signing pipeline is described in [RELEASE.md](RELEASE.md).\n")
+                 f"- Permissions ([SECURITY_PRIVACY.md](SECURITY_PRIVACY.md)): {refs([p['id'] for p in spec['permissions']])}\n"
+                 f"- Needs ([TECH_STACK.md](TECH_STACK.md)): {refs([d['id'] for d in spec['dependencies']])}\n"
+                 f"- Build: [RELEASE.md](RELEASE.md)\n")
     parts.append("## Decisions\n")
     for adr in a["decisions"]:
         parts.append(f"### {anchor(adr['id'])}{adr['id']} {adr['title']}\n\n- Context: {adr['context']}\n"
                      f"- Decision: {adr['decision']}\n- Consequences: {adr['consequences']}\n")
-    parts.append("## Scaffold status\n\nThe Factory generates the theme from [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), one placeholder per "
-                 "screen in the navigation above, and the dependency manifest from [TECH_STACK.md](TECH_STACK.md). "
-                 "Feature logic, data access and API calls are implemented against this specification and are not "
-                 "finished until their tests in [TEST_PLAN.md](TEST_PLAN.md) pass.\n")
+    added = sum(len(d["packages"]) for d in spec["dependencies"] if d["status"] == "auto")
+    parts.append(f"## Scaffold status\n\n{spec['app']['name']} is generated with its theme ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)), "
+                 f"{len(spec['screens'])} placeholder screens in {a['navigation']['pattern'].replace('_', ' ')} navigation and "
+                 f"{added} package(s) ([TECH_STACK.md](TECH_STACK.md)). Each feature is done when its tests in "
+                 "[TEST_PLAN.md](TEST_PLAN.md) pass.\n")
     return "\n".join(parts)
 
 
@@ -235,8 +233,8 @@ def tech_stack(spec: dict, context: dict) -> str:
     parts.append("## How each option scored for this brief\n\n" + _table(["Technology", "Score", "Reasons"], [
         [("**" + r["tech"] + "**") if r["tech"] == tech["choice"] else r["tech"], r["score"], "; ".join(r["reasons"]) or "no brief signal"]
         for r in tech["scores"]]) + "\n")
-    parts.append("## Dependency plan\n\nOne entry per need in this brief. `built_in` means no package is added; `auto` packages "
-                 "are written into the project by the Factory; `manual` ones need the client's keys or a version check first.\n")
+    counts = {k: sum(1 for d in spec["dependencies"] if d["status"] == k) for k in ("built_in", "auto", "manual")}
+    parts.append(f"## Dependency plan\n\n{spec['app']['name']}: {counts['auto']} added, {counts['built_in']} built in, {counts['manual']} manual.\n")
     for d in spec["dependencies"]:
         pkgs = ", ".join(f"`{p['name']}` {p['version']}" for p in d["packages"]) or "none"
         parts.append(f"### {anchor(d['id'])}{d['id']} {d['need'].replace('_', ' ')} ({d['status']})\n\n"
@@ -248,11 +246,11 @@ def tech_stack(spec: dict, context: dict) -> str:
     absent = [n for n in ("analytics", "crash_reporting") if n not in needs]
     parts.append("## Deliberately not included\n\n" +
                  ("\n".join(f"- No {n.replace('_', ' ')} SDK: the brief does not ask for it ({ref('ADR-06')})." for n in absent) or "- Nothing extra.") +
-                 "\n- No advertising SDK unless monetization is ads.\n- No library is added without an entry above.\n")
-    parts.append("## Rules\n\n- Pin exact versions (or commit the lock file after the first build for SDK-matched/latest-compatible entries).\n"
-                 "- Generate a CycloneDX SBOM for every release and check licences and known vulnerabilities "
+                 "\n")
+    parts.append("## Rules\n\n"
+                 f"- SBOM, licence and vulnerability checks for {spec['app']['name']} "
                  f"({refs([t['id'] for t in spec['tests'] if t['kind'] == 'release' and any(c.startswith('D-') for c in t['covers'])])}).\n"
-                 "- Adding a package means adding an entry here with its need, features and permissions first.\n")
+                 "")
     return "\n".join(parts)
 
 
@@ -281,8 +279,7 @@ def data_and_api(spec: dict, context: dict) -> str:
     http = next((d for d in spec["dependencies"] if d["need"] == "http_client"), None)
     if http:
         parts.append(f"Network access goes through {ref(http['id'])}.\n")
-    parts.append("## Errors and offline behaviour\n\n- Every network call has a timeout and a user-facing message (style in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)).\n"
-                 "- Failed writes are " + ("queued and retried by the sync worker." if data["strategy"]["name"] == "offline_first_sync" else
+    parts.append(f"## Errors and offline behaviour\n\n- {spec['app']['name']}: failed writes are " + ("queued and retried by the sync worker." if data["strategy"]["name"] == "offline_first_sync" else
                                            "kept on screen so the user can retry." if data["backend"] != "none" else "not applicable (no network writes).") + "\n")
     return "\n".join(parts)
 
@@ -293,15 +290,14 @@ def security_privacy(spec: dict, context: dict) -> str:
     sec = spec["security"]
     tests = _index(spec, "tests")
     parts = [_header(spec, "SECURITY_PRIVACY.md", "Security and privacy", context)]
-    parts.append("## Permission register\n\nThe manifest must contain exactly these permissions. Each one is tied to the "
-                 "features that need it.\n")
+    parts.append(f"## Permission register\n\n{spec['app']['name']}'s manifest holds these {len(spec['permissions'])} permission(s) and no others.\n")
     if spec["permissions"]:
         for p in spec["permissions"]:
             parts.append(f"### {anchor(p['id'])}{p['id']} `{p['name']}`\n\n- Asked at runtime: {'yes' if p['runtime'] else 'no'}\n"
                          f"- Why: {p['rationale']}\n- Features: {refs(p['features'])}; comes with: {refs(p['dependencies'])}\n"
                          f"- Tests: {refs(tests.get(p['id'], []))}\n")
     else:
-        parts.append("This app needs **no** Android permissions.\n")
+        parts.append(f"{spec['app']['name']} needs **no** Android permissions.\n")
     parts.append(f"## Sensitive data\n\nCategories in the brief: {', '.join(sec['sensitive_categories']) or 'none'}.\n\n"
                  f"- Encryption: {sec['encryption']}" +
                  (f" ({refs([d['id'] for d in spec['dependencies'] if d['need'] == 'secure_storage'])})" if any(d["need"] == "secure_storage" for d in spec["dependencies"]) else "") +
@@ -314,7 +310,7 @@ def security_privacy(spec: dict, context: dict) -> str:
     third = [d for d in spec["dependencies"] if d["status"] != "built_in"]
     parts.append("## Third-party code\n\nEvery package in the app comes from [TECH_STACK.md](TECH_STACK.md): " + refs([d["id"] for d in third]) +
                  f". Analytics, ads and tracking: {ref('ADR-06')}.\n")
-    parts.append("## Before release\n\n- Privacy policy names every data type above and every third party.\n"
+    parts.append(f"## Before release\n\n- {spec['app']['name']}'s privacy policy names {refs([e['id'] for e in spec['entities']])} and the third parties above.\n"
                  + ("- Families policy applies (children's data).\n" if sec["children"] else "")
                  + ("- Ads disclosure and consent flow are in place.\n" if sec["ads"] else "")
                  + f"- {refs([t['id'] for t in spec['tests'] if t['kind'] in {'privacy', 'security'}])} pass.\n")
@@ -352,25 +348,25 @@ def release(spec: dict, context: dict) -> str:
     parts.append("## Identity\n\n" + _table(["Item", "Value"], [
         ["App name", app["name"]],
         ["Application ID", f"`{context['package_id']}`" if context.get("package_id") else "set when the app is created"],
-        ["Repository", context.get("repository") or "private repository created with the app"],
+        ["Repository", context.get("repository") or f"private repository created with {app['name']}"],
         ["Technology", f"{spec['technology']['label']} ([TECH_STACK.md](TECH_STACK.md))"],
-        ["Signing", "This app's own upload key, generated by the Factory at creation and kept in its encrypted vault; never shared with another app"],
+        ["Signing", f"{app['name']}'s own upload key, created with the app and kept in the Factory's encrypted vault"],
     ]) + "\n")
     parts.append("## SDK levels and versions\n\n" + _table(["Setting", "Value"], [
         ["minSdk", r["min_sdk"]], ["targetSdk", r["target_sdk"]], ["compileSdk", r["compile_sdk"]],
         ["First version", f"{r['version_name']} (code {r['version_code']})"],
-    ]) + "\n\nVersion code goes up by one for every Play upload; version name follows semantic versioning.\n")
+    ]) + f"\n\n{app['name']}: version code +1 per Play upload from {r['version_code']}; semantic version names from {r['version_name']}.\n")
     short = app["purpose"] if len(app["purpose"]) <= 80 else app["purpose"][:77].rsplit(" ", 1)[0] + "…"
     parts.append(f"## Store listing draft\n\n- Category: {r['store_category']}\n- Short description: {short}\n"
-                 f"- Full description: start from the purpose and features in [APP_SPEC.md](APP_SPEC.md); claim nothing the app does not do.\n"
-                 f"- Data Safety: from [SECURITY_PRIVACY.md](SECURITY_PRIVACY.md).\n")
+                 f"- Full description: {refs([f['id'] for f in spec['features']])} ([APP_SPEC.md](APP_SPEC.md))\n"
+                 f"- Data Safety: {refs([e['id'] for e in spec['entities']]) if spec['entities'] else 'no data collected'} ([SECURITY_PRIVACY.md](SECURITY_PRIVACY.md))\n")
     parts.append(f"## Build\n\n{r['build_pipeline']}: builds, signs and verifies the APK/AAB with this app's certificate.\n")
     parts.append("## Release checklist\n\n"
                  f"- [ ] Gates pass: {refs(r['gates'])}\n"
                  f"- [ ] Manifest permissions equal the register ({refs([p['id'] for p in spec['permissions']])})\n"
                  f"- [ ] SBOM generated; dependencies {refs([d['id'] for d in spec['dependencies'] if d['status'] != 'built_in'])} reviewed\n"
-                 "- [ ] No placeholder screens left in release functionality\n"
-                 "- [ ] Store listing, screenshots and privacy policy match the app\n"
+                 f"- [ ] Placeholders replaced on {refs([x['id'] for x in spec['screens']])}\n"
+                 f"- [ ] Store listing and screenshots show {app['name']} as built\n"
                  "- [ ] Human review recorded\n")
     return "\n".join(parts)
 
@@ -389,11 +385,12 @@ def render_documents(spec: dict, context: dict | None = None) -> dict[str, str]:
     return docs
 
 
-def render_readme(spec: dict, folder: str = "spec") -> str:
+def render_readme(spec: dict) -> str:
+    """README for a generated project; the eight files sit beside it at the repository root."""
     app = spec["app"]
-    links = "\n".join(f"- [{title}]({folder}/{name})" for name, title in DOCUMENTS)
+    links = "\n".join(f"- [{title}]({name})" for name, title in DOCUMENTS)
     return (f"# {app['name']}\n\n{app['purpose']}\n\nBuilt for {app['client']}.\n\n## Specification\n\n"
             f"This project was generated from its own approved specification. Read it before changing code:\n\n{links}\n\n"
-            f"Machine-readable copy: [{folder}/spec.json]({folder}/spec.json).\n\n## Status\n\n"
+            f"Machine-readable copy: [.factory/spec.json](.factory/spec.json).\n\n## Status\n\n"
             "The theme, navigation and dependency manifest come from the specification. Each screen is a labelled "
             "placeholder until its features are implemented and their tests in TEST_PLAN.md pass.\n")

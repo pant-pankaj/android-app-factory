@@ -14,8 +14,8 @@ from app.specs.tokens import derive_tokens
 
 SPEC_VERSION = 1
 TECHNOLOGIES = ("native", "flutter", "react_native", "maui", "capacitor")
-TARGET_SDK = 35
-COMPILE_SDK = 35
+TARGET_SDK = 36  # Google Play's minimum for new apps since 31 August 2026
+COMPILE_SDK = 36
 
 SKILL_TECH = {
     "kotlin_java": "native",
@@ -504,18 +504,18 @@ def _decisions(brief: ClientBrief, technology: dict, data_strategy: dict, naviga
          "consequences": state["reason"].capitalize() + "."},
         {"id": "ADR-05", "title": "Authentication",
          "context": f"Brief asks for: {brief.authentication.replace('_', ' ')}.",
-         "decision": ("No sign-in; the app works without an account." if brief.authentication == "none"
+         "decision": (f"No sign-in; {brief.app_name} works without an account." if brief.authentication == "none"
                       else f"{brief.authentication.replace('_', ' ').capitalize()} sign-in; session token kept in encrypted storage."),
-         "consequences": "See SECURITY_PRIVACY.md for storage and deletion."},
+         "consequences": f"Storage and deletion for {brief.app_name}: SECURITY_PRIVACY.md."},
         {"id": "ADR-06", "title": "Analytics, ads and tracking",
          "context": f"Analytics: {brief.analytics.replace('_', ' ')}; crash reporting: {'yes' if brief.crash_reporting else 'no'}; monetization: {brief.monetization.replace('_', ' ')}.",
-         "decision": ("No analytics, advertising or tracking SDKs." if not analytics_deps and brief.monetization != "ads"
+         "decision": (f"No analytics, advertising or tracking SDKs in {brief.app_name}." if not analytics_deps and brief.monetization != "ads"
                       else "Only the SDKs listed in " + (", ".join(analytics_deps) or "TECH_STACK.md") + ", after consent where required."),
-         "consequences": "Every SDK must appear in the Data Safety answers in SECURITY_PRIVACY.md."},
+         "consequences": f"Any SDK {brief.app_name} adds must appear in its Data Safety answers (SECURITY_PRIVACY.md)."},
         {"id": "ADR-07", "title": "Visual identity",
          "context": f"Brand primary {brief.brand.primary_color}, personality {brief.brand.personality}.",
-         "decision": "Design tokens are derived from this client's brand (DESIGN_SYSTEM.md) and generated into the project's theme files.",
-         "consequences": "No shared Factory palette, type scale or shape set."},
+         "decision": f"{brief.app_name}'s tokens come from {brief.client_name}'s brand (DESIGN_SYSTEM.md) and are generated into its theme files.",
+         "consequences": f"Palette, type scale and shapes follow the {brief.brand.personality} personality and {brief.brand.primary_color}."},
     ]
 
 

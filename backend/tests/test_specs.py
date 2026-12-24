@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from test_api import FakeGitHub, app_payload, client  # noqa: F401 - client is a fixture
+from test_api import FakeGitHub, app_payload, client, github_zip  # noqa: F401 - client is a fixture
 
 from app import starters
 from app.specs import consistency, difference
@@ -180,6 +180,12 @@ def draft(client, name: str = "sukoon_physio", **extra):  # noqa: F811
     return response.json()
 
 
+def spec_app(name: str, package_id: str, spec_id: str, **extra) -> dict:
+    payload = app_payload(name, package_id, spec_id=spec_id, **extra)
+    payload.pop("brief", None)
+    return payload
+
+
 def test_spec_flow_from_brief_to_generated_repository(client) -> None:  # noqa: F811
     FakeGitHub.created.clear()
     spec = draft(client)
@@ -187,46 +193,90 @@ def test_spec_flow_from_brief_to_generated_repository(client) -> None:  # noqa: 
     assert spec["consistency"]["ok"] is True
     assert set(spec["documents"]) == set(FILENAMES) | {"spec.json"}
 
-    payload = app_payload("Sukoon Care", "in.sukoon.care", spec_id=spec["id"])
-    del payload["source_repository"]
+    payload = spec_app("Sukoon Care", "in.sukoon.care", spec["id"])
     assert client.post("/api/apps", json=payload).status_code == 422  # not approved yet
 
     approved = client.post(f"/api/specs/{spec['id']}/approve", json={}).json()
     assert approved["status"] == "approved" and approved["approved_by"] == "test-admin"
     assert "approved" in approved["documents"]["APP_SPEC.md"].split("\n")[2]
 
-    wrong = client.post("/api/apps", json={**payload, "name": "Something Else"})
-    assert wrong.status_code == 422
+    assert client.post("/api/apps", json={**payload, "name": "Something Else"}).status_code == 422
     created = client.post("/api/apps", json=payload)
     assert created.status_code == 201, created.text
-    assert created.json()["technology"] == "react_native"
-    assert created.json()["spec_id"] == spec["id"]
-    generated = FakeGitHub.created[-1]
-    assert generated["technology"] == "react_native"
-    for name in FILENAMES:
-        assert f"spec/{name}" in generated["files"]
-    assert {"README.md", "spec/spec.json", "src/theme.js", ".factory/android.json"} <= set(generated["files"])
+    body = created.json()
+    assert body["technology"] == "react_native" and body["spec_id"] == spec["id"] and body["has_specs"] is True
+    files = FakeGitHub.created[-1]["files"]
+    for name in FILENAMES:  # the eight files at the repository root, where the repository check expects them
+        assert name in files
+    assert "`in.sukoon.care`" in files["RELEASE.md"]
+    assert {".factory/spec.json", "src/theme.js", ".factory/android.json", "App.js"} <= set(files)
     assert client.get(f"/api/specs/{spec['id']}").json()["status"] == "used"
     again = client.post("/api/apps", json={**payload, "package_id": "in.sukoon.care2"})
     assert again.status_code == 409  # each app needs its own specification
 
 
-def test_new_repository_needs_an_approved_spec(client) -> None:  # noqa: F811
-    payload = app_payload("Loose App", "com.loose.app")
-    del payload["source_repository"]
-    response = client.post("/api/apps", json=payload)
-    assert response.status_code == 422
-    assert "specification" in response.json()["detail"]
+def test_generated_repository_passes_the_factorys_own_repository_check(client) -> None:  # noqa: F811
+    from app.repo_check import check_repository
+    from app.repo_files import RepoFiles
+
+    for name, package in (("mandi_ledger", "in.sharma.mandikhata"), ("sukoon_physio", "in.sukoon.care")):
+        spec = draft(client, name)
+        client.post(f"/api/specs/{spec['id']}/approve", json={})
+        brief_name = sample_brief(name)["app_name"]
+        assert client.post("/api/apps", json=spec_app(brief_name, package, spec["id"])).status_code == 201
+        files = FakeGitHub.created[-1]["files"]
+        result = check_repository(RepoFiles.from_mapping(files), spec["technology"], package)
+        assert result["problems"] == [], result
 
 
-def test_existing_repository_receives_spec_files_without_overwriting(client) -> None:  # noqa: F811
-    FakeGitHub.documents.clear()
+def test_two_generated_apps_pass_the_copy_check(client) -> None:  # noqa: F811
+    from app.distinctness import build_profile, compare_profiles
+    from app.repo_files import RepoFiles
+
+    profiles = []
+    for name, package in (("mandi_ledger", "in.sharma.mandikhata"), ("sukoon_physio", "in.sukoon.care")):
+        spec = draft(client, name)
+        client.post(f"/api/specs/{spec['id']}/approve", json={})
+        client.post("/api/apps", json=spec_app(sample_brief(name)["app_name"], package, spec["id"]))
+        profiles.append(build_profile(RepoFiles.from_mapping(FakeGitHub.created[-1]["files"])))
+    assert compare_profiles(profiles[0], profiles[1], "other") == []
+
+
+def test_specification_only_repository_when_the_project_is_switched_off(client) -> None:  # noqa: F811
     spec = draft(client, "mandi_ledger")
     client.post(f"/api/specs/{spec['id']}/approve", json={})
-    created = client.post("/api/apps", json=app_payload("Mandi Khata", "in.sharma.mandikhata", spec_id=spec["id"]))
+    created = client.post("/api/apps", json=spec_app("Mandi Khata", "in.sharma.mk", spec["id"], include_scaffold=False))
     assert created.status_code == 201, created.text
-    assert created.json()["technology"] == "native"
-    assert set(FakeGitHub.documents[-1]["files"]) == set(FILENAMES) | {"spec.json"}
+    files = FakeGitHub.created[-1]["files"]
+    assert set(files) == set(FILENAMES) | {".factory/spec.json"}
+
+
+def test_spec_cannot_be_combined_with_a_brief_or_an_existing_repository(client) -> None:  # noqa: F811
+    spec = draft(client, "mandi_ledger")
+    client.post(f"/api/specs/{spec['id']}/approve", json={})
+    both = app_payload("Mandi Khata", "in.sharma.mk2", spec_id=spec["id"])  # carries a hand-written brief too
+    assert client.post("/api/apps", json=both).status_code == 422
+    existing = spec_app("Mandi Khata", "in.sharma.mk3", spec["id"], source_repository="https://github.com/o/r")
+    assert client.post("/api/apps", json=existing).status_code == 422
+
+
+def test_hand_written_brief_still_works(client) -> None:  # noqa: F811
+    created = client.post("/api/apps", json=app_payload("Corner Cafe", "com.cornercafe.app"))
+    assert created.status_code == 201, created.text
+    assert created.json()["technology"] == "native" and created.json()["spec_id"] is None
+
+
+def test_hand_written_scaffold_text_stays_readable(client) -> None:  # noqa: F811
+    from test_api import brief
+
+    from app.specs.tokens import contrast
+
+    payload = app_payload("Sunny", "com.sunny.app", technology="flutter", include_scaffold=True,
+                          brief=brief("Sunny", primary_color="#F7C948", background_color="#FFFFFF"))
+    assert client.post("/api/apps", json=payload).status_code == 201
+    main = FakeGitHub.created[-1]["files"]["lib/main.dart"]
+    text = re.search(r"TextStyle\(fontSize: 20, color: Color\(0xFF([0-9A-F]{6})\)", main).group(1)
+    assert contrast("#" + text, "#FFFFFF") >= 4.5
 
 
 def test_close_match_with_another_clients_app_needs_a_reason(client) -> None:  # noqa: F811
@@ -279,11 +329,11 @@ def test_handover_export_carries_the_specification(client) -> None:  # noqa: F81
 
     spec = draft(client, "mandi_ledger")
     client.post(f"/api/specs/{spec['id']}/approve", json={})
-    created = client.post("/api/apps", json=app_payload("Mandi Khata", "in.sharma.mandikhata", spec_id=spec["id"])).json()
+    created = client.post("/api/apps", json=spec_app("Mandi Khata", "in.sharma.mandikhata", spec["id"])).json()
     db = next(fastapi_app.dependency_overrides[get_db]())
     project = db.get(AppProject, created["id"])
     section, docs = _spec_handover(db, project)
     assert set(docs) == set(FILENAMES) | {"spec.json"}
     assert "`in.sharma.mandikhata`" in docs["RELEASE.md"]
     document = _handover_document(project, {"store_type": "JKS", "key_alias": "a"}, None, None, [], section)
-    assert "## Specification" in document and "Native Android (Java" in document
+    assert "## Specification" in document and "Native Android (Kotlin" in document

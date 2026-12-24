@@ -28,6 +28,7 @@ async def lifespan(_: FastAPI):
             "certificate_serial_number": "VARCHAR(128)",
             "certificate_validity_days": "INTEGER",
             "technology": "VARCHAR(24)",
+            "source_profile": "TEXT",
             "owner_user_id": "VARCHAR(36)",
             "spec_id": "VARCHAR(36)",
         },

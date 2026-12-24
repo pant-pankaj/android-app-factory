@@ -1,10 +1,15 @@
 """Specification-first app generation.
 
-Every new app starts from a client brief. The Factory turns the brief into one
-app-specific specification (technology, architecture, design tokens, dependency
-plan, permissions, data, tests, release), renders it as eight linked Markdown files,
-checks that the files agree with each other, compares it with earlier apps, and only
-then generates a project shaped by that specification.
+Every new app starts from its own eight specification files (SPEC_FILES). There are two ways
+to write them:
+
+- from an approved specification (recommended): the Factory turns a structured client brief
+  into that app's specification, with every choice tied to the brief (technology, architecture,
+  design tokens, dependency plan, permissions, data, tests, release), renders it as eight
+  linked files, checks that they agree, compares it with earlier apps, and generates a project
+  shaped by it;
+- from a hand-written product brief (handwritten.py): the admin's answers are copied into the
+  eight files as written.
 
     brief.py        what we ask the client
     tokens.py       design tokens from the client's brand
@@ -13,9 +18,9 @@ then generates a project shaped by that specification.
     render.py       specification -> APP_SPEC.md ... RELEASE.md (+ spec.json)
     consistency.py  the eight files must reference and agree with each other
     difference.py   flags close matches with earlier apps that have no stated reason
+    handwritten.py  the eight files from a hand-written product brief
 """
 
-from app.specs.brief import ClientBrief
-from app.specs.decide import build_spec
+from app.specs.handwritten import SPEC_FILES, spec_files
 
-__all__ = ["ClientBrief", "build_spec"]
+__all__ = ["SPEC_FILES", "spec_files"]

@@ -200,14 +200,14 @@ PERMISSIONS: dict[str, list[tuple[str, bool]]] = {
 PRECISE_LOCATION = ("android.permission.ACCESS_FINE_LOCATION", True)
 
 TECH_LABELS = {
-    "native": "Native Android (Java, Android Views)",
+    "native": "Native Android (Kotlin, Android Views)",
     "flutter": "Flutter (Dart)",
     "maui": ".NET MAUI (C#)",
     "react_native": "React Native with Expo (JavaScript)",
     "capacitor": "Ionic Capacitor (web app in a native shell)",
 }
 TOOLCHAINS = {
-    "native": "Gradle 8.9, Android Gradle Plugin 8.7.3, JDK 17, compileSdk 35",
+    "native": "Gradle 9.4, Android Gradle Plugin 9.2 with built-in Kotlin, JDK 17, compileSdk 36",
     "flutter": "Flutter stable channel, Dart 3.5+, JDK 17",
     "maui": ".NET 10 (net10.0-android), JDK 17",
     "react_native": "Expo SDK 58, React Native 0.88, Node 24, JDK 21",

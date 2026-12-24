@@ -137,7 +137,7 @@
       const box = make("div", "check-results");
       box.append(make("strong", "", result.ok ? "Separation check passed" : "Separation check found issues"));
       const list = make("ul");
-      if (result.ok) list.append(make("li", "ok", `Nothing ties this app to you or to another client${result.files_scanned ? ` (${result.files_scanned} source files scanned)` : ""}.`));
+      if (result.ok) list.append(make("li", "ok", `Nothing ties this app to you or to another client, and nothing is copied from another app${result.files_scanned ? ` (${result.files_scanned} source files scanned)` : ""}.`));
       for (const finding of result.findings) list.append(make("li", finding.level, finding.message));
       for (const note of result.notes) list.append(make("li", "", note));
       box.append(list);
@@ -421,6 +421,13 @@
       identityPanel.append(make("p", "package", `Certificate validity: ${app.certificate_validity_days || 10000} days · Registered: ${app.created_at ? new Date(app.created_at).toLocaleDateString() : "Unknown"}`));
       identityPanel.append(make("p", "package", `SHA-256 fingerprint: ${app.certificate_fingerprint_sha256 || "Unavailable"}`));
       body.append(identityPanel);
+      if (app.has_specs && app.source_repository) {
+        const specs = make("a", "package", "Open specifications on GitHub");
+        specs.href = app.source_repository;
+        specs.target = "_blank";
+        specs.rel = "noopener noreferrer";
+        body.append(specs);
+      }
       if (app.description) body.append(make("p", "description", app.description));
       const actions = make("div", "app-actions");
       const apk = make("button", "button button-quiet", "Queue APK");
@@ -885,18 +892,17 @@
     $("appSpecId").value = spec.id;
     $("appSpecStatus").textContent = `Using the approved specification for ${spec.app_name} (${spec.client_name}): ${spec.summary.technology}. The repository will hold its eight spec files and a project built from them.`;
     $("appName").value = spec.app_name;
-    $("appName").readOnly = true;
     $("appTechnology").value = spec.technology;
-    $("appTechnology").disabled = true;
+    $("appSource").value = "spec";
+    applySource();
     if (spec.owner_user_id) $("appOwner").value = spec.owner_user_id;
     if (!$("description").value) $("description").value = spec.brief.purpose;
   }
 
   function clearApprovedSpec() {
     $("appSpecId").value = "";
-    $("appSpecStatus").textContent = "No approved specification yet. Draft and approve one in step 1. Only an existing repository can be registered without one.";
-    $("appName").readOnly = false;
-    $("appTechnology").disabled = false;
+    $("appSpecStatus").textContent = "No approved specification yet. Draft and approve one in step 1, or choose another source below.";
+    applySource();
   }
 
   $("briefForm").addEventListener("submit", async (event) => {
@@ -914,6 +920,67 @@
     finally { setButtonLoading(button, false); }
   });
 
+  const sourceHints = {
+    spec: "Uses the specification approved in step 1: its eight linked files plus a project built from it, so a signed APK or AAB can be built straight away.",
+    spec_only: "Uses the specification approved in step 1, but writes only its eight files. Builds work once code is added.",
+    new: "Creates a private repository with the eight specification files. Developers choose the structure, design and libraries that fit them.",
+    scaffold: "Also adds the smallest project that builds, in the brand colours. It is a starting point, not a finished app.",
+    existing: "The repository keeps its own code, specifications and build workflow."
+  };
+
+  function applySource() {
+    const source = $("appSource").value;
+    const existing = source === "existing";
+    const fromSpec = source === "spec" || source === "spec_only";
+    // A disabled fieldset is skipped by validation and by FormData.
+    $("existingFields").hidden = $("existingFields").disabled = !existing;
+    $("briefFields").hidden = $("briefFields").disabled = existing || fromSpec;
+    $("appSpecStatus").hidden = !fromSpec;
+    $("appName").readOnly = fromSpec && Boolean($("appSpecId").value);
+    $("appTechnology").disabled = fromSpec && Boolean($("appSpecId").value);
+    $("sourceHint").textContent = sourceHints[source];
+    $("repositoryResult").replaceChildren();
+  }
+
+  function readHandBrief() {
+    const brief = {};
+    for (const field of document.querySelectorAll("#briefFields [data-brief]")) {
+      const value = field.value.trim();
+      if ("list" in field.dataset) brief[field.dataset.brief] = value.split("\n").map(line => line.trim()).filter(Boolean);
+      else if (value) brief[field.dataset.brief] = value;
+    }
+    return brief;
+  }
+
+  $("appSource").addEventListener("change", applySource);
+  $("createAppForm").addEventListener("reset", () => window.setTimeout(applySource));
+  applySource();
+
+  $("checkRepository").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const fields = [$("packageId"), $("sourceRepository")];
+    if (!fields.every(field => field.reportValidity())) return;
+    const target = $("repositoryResult");
+    setButtonLoading(button, true, "Checking…");
+    try {
+      const result = await api("/apps/check-repository", {
+        method: "POST",
+        body: JSON.stringify({ source_repository: $("sourceRepository").value.trim(), technology: $("appTechnology").value, package_id: $("packageId").value.trim() })
+      });
+      const box = make("div", "check-results");
+      box.append(make("strong", "", result.problems.length ? "Not ready to register" : "Ready to register"));
+      const list = make("ul");
+      for (const text of result.problems) list.append(make("li", "error", text));
+      for (const text of result.warnings) list.append(make("li", "warning", text));
+      box.append(list);
+      target.replaceChildren(box);
+    } catch (error) {
+      target.replaceChildren(make("p", "message", error.message));
+    } finally {
+      setButtonLoading(button, false);
+    }
+  });
+
   $("createAppForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     const formElement = event.currentTarget;
@@ -921,10 +988,21 @@
     const payload = Object.fromEntries(form.entries());
     const submitButton = formElement.querySelector('button[type="submit"]');
     for (const key of ["description", "source_repository", "owner_user_id", "spec_id"]) if (!payload[key]) delete payload[key];
-    if (payload.spec_id) { payload.name = $("appName").value; delete payload.technology; }
-    if (!payload.spec_id && !payload.source_repository) {
-      message("createMessage", "New apps start from their own approved specification. Draft and approve one in step 1, or give an existing repository.");
-      return;
+    const source = $("appSource").value;
+    if (source === "spec" || source === "spec_only") {
+      if (!payload.spec_id) {
+        message("createMessage", "Draft and approve this client's specification in step 1 first, or choose another source.");
+        return;
+      }
+      payload.name = $("appName").value;
+      delete payload.technology;
+      payload.include_scaffold = source === "spec";
+    } else {
+      delete payload.spec_id;
+      if (source !== "existing") {
+        payload.brief = readHandBrief();
+        payload.include_scaffold = source === "scaffold";
+      }
     }
     setButtonLoading(submitButton, true, "Creating app & signing identity…");
     try {
@@ -933,7 +1011,7 @@
       clearApprovedSpec();
       state.spec = null;
       $("specResult").hidden = true;
-      message("createMessage", "App created with a new unique keystore, certificate, signing identity and System ID. Private GitHub repository and signing credentials are configured.", true);
+      message("createMessage", "App created with a new unique keystore, certificate, signing identity and System ID. Its private GitHub repository and signing credentials are configured.", true);
       await loadApps();
     } catch (error) {
       message("createMessage", error.message);

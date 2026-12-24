@@ -2,9 +2,9 @@
 
 ## Automated factory flow
 
-The factory creates a private repository for a new app (unless an existing private repository is supplied), writes a minimal Android application project, installs the release workflow, and provisions a unique per-app JKS key as encrypted repository Actions secrets.
+The factory creates a private repository for a new app (unless an existing private repository is supplied), writes the app's eight specification files (and a one-screen scaffold if requested), installs the release workflow if the repository has none, and provisions a unique per-app JKS key as encrypted repository Actions secrets.
 
-The workflow runs on GitHub-hosted ubuntu-latest runners. It installs JDK 17, Android SDK platform/build tools, and Gradle 8.9, builds the selected APK/AAB, verifies the artifact signature, and uploads it with a 30-day retention period. InterServer does not run Android compilation.
+The workflow runs on GitHub-hosted ubuntu-latest runners. The standard native workflow installs JDK 17 and the Android SDK, uses the repository's Gradle wrapper or Gradle 9.4.1 when there is none, builds the selected APK/AAB, verifies the artifact signature, and uploads it with a 30-day retention period. InterServer does not run Android compilation.
 
 ## Required InterServer configuration
 
@@ -18,7 +18,7 @@ The GitHub credential stays on InterServer. Repository secrets are encrypted wit
 
 ## App repository contract
 
-The generated starter project uses Android Gradle Plugin 8.7.3, Gradle 8.9, JDK 17, SDK 35, and an app application module. Its release signing configuration reads AAF_SIGNING_STORE_FILE, AAF_SIGNING_STORE_PASSWORD, AAF_SIGNING_KEY_ALIAS, AAF_SIGNING_KEY_PASSWORD, and AAF_SIGNING_STORE_TYPE.
+See [REGISTER-EXISTING-REPO.md](REGISTER-EXISTING-REPO.md) for what any repository must contain. The optional native scaffold uses Android Gradle Plugin 9.2.0, SDK 36 and an app application module. Its release signing configuration reads AAF_SIGNING_STORE_FILE, AAF_SIGNING_STORE_PASSWORD, AAF_SIGNING_KEY_ALIAS, AAF_SIGNING_KEY_PASSWORD, and AAF_SIGNING_STORE_TYPE.
 
 The repository receives four encrypted Actions secrets: AAF_SIGNING_KEYSTORE_BASE64, AAF_SIGNING_STORE_PASSWORD, AAF_SIGNING_KEY_PASSWORD, and AAF_SIGNING_KEY_ALIAS.
 

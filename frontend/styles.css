@@ -105,3 +105,6 @@ button[aria-busy="true"]{cursor:progress}
 .spec-docs pre{margin:0;padding:12px;max-height:420px;overflow:auto;white-space:pre-wrap;font:12px/1.5 ui-monospace,SFMono-Regular,monospace;color:#cbd8ea;border-top:1px solid #2c4058}
 .finding{padding:12px;border:1px solid #6b5a22;border-radius:10px;background:#1f1b0e;font-size:13px}.finding input{margin-top:8px}
 @media(max-width:760px){.brief-grid,.spec-summary,.brief-checks{grid-template-columns:1fr}}
+.source-fields{border:1px solid #34465f;border-radius:12px;padding:4px 14px 14px;margin:14px 0 0;min-width:0}.source-fields legend{padding:0 6px;font-size:13px;color:#9fb2cc}.source-fields textarea,.source-fields input{width:100%}.source-fields .button{margin-top:10px}
+.colour-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stack-form select{width:100%;min-width:0}

@@ -1,5 +1,7 @@
 import base64
+import io
 import json
+import zipfile
 from collections.abc import Generator
 from typing import ClassVar
 
@@ -14,7 +16,10 @@ import app.routers.jobs as jobs_router
 import app.routers.publishing as publishing_router
 from app.database import Base, get_db
 from app.main import app
+from app.schemas import ProductBrief
 from app.security import Principal, current_principal, require_api_token
+from app.specs import spec_files
+from app.starters import flutter
 
 CERTIFICATE_FIELDS = {
     "certificate_common_name": "Factory QA",
@@ -26,10 +31,42 @@ CERTIFICATE_FIELDS = {
 }
 
 
+def brief(subject: str, **extra) -> dict:
+    """A complete product brief whose answers are all about `subject`."""
+    return {
+        "purpose": f"{subject} lets regular customers order ahead and skip the queue.",
+        "audience": f"People who already visit {subject} at least once a week.",
+        "features": [f"Browse the {subject} menu", "Pay on collection"],
+        "screens": [f"{subject} home", "Basket"],
+        "design": f"Warm and handwritten, matching the {subject} shop front.",
+        "architecture": f"{subject} uses one module with a repository in front of the menu cache.",
+        "technology_reason": f"The {subject} team maintains it and already knows this stack.",
+        "data_and_api": f"The {subject} menu is bundled; orders stay on the phone.",
+        "privacy": f"{subject} collects no personal data and has no accounts.",
+        "acceptance": [f"A {subject} order can be placed offline"],
+        "release": f"{subject} staff test it for a week before the public release.",
+        **extra,
+    }
+
+
 def app_payload(name: str, package_id: str, **extra) -> dict:
-    """An app registered from an existing repository (new repositories need an approved spec)."""
-    repo = {"source_repository": f"https://github.com/pant-pankaj/{package_id.replace('.', '-')}"}
-    return {"name": name, "package_id": package_id, **CERTIFICATE_FIELDS, **repo, **extra}
+    if "source_repository" not in extra:
+        extra.setdefault("brief", brief(name))
+    return {"name": name, "package_id": package_id, **CERTIFICATE_FIELDS, **extra}
+
+
+def ready_repository(package_id: str, subject: str = "Kite Diary") -> dict[str, str]:
+    """A Flutter repository that meets the registration requirements."""
+    files = spec_files(subject, package_id, "Flutter", ProductBrief(**brief(subject)))
+    return files | flutter.files(package_id, subject)
+
+
+def github_zip(files: dict[str, str]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for path, content in files.items():
+            archive.writestr(f"owner-repo-abc123/{path}", content)
+    return buffer.getvalue()
 
 
 class FakeVault:
@@ -57,22 +94,14 @@ class FakeGitHub:
         pass
 
     created: ClassVar[list[dict]] = []
+    source: ClassVar[dict[str, str]] = {}
 
-    documents: ClassVar[list[dict]] = []
-
-    def generate_android_repository(self, name, package_id, description, technology="native", app_name=None,
-                                    spec=None, documents=None):
-        from app import starters
-        from app.specs.consistency import check_project
-
-        files = starters.get(technology).files(package_id, app_name, spec=spec)
-        assert spec is None or check_project(spec, files) == []
-        FakeGitHub.created.append({"package_id": package_id, "technology": technology, "app_name": app_name,
-                                   "files": sorted({**files, **(documents or {})}), "spec": spec})
+    def generate_android_repository(self, name, description, files):
+        FakeGitHub.created.append({"description": description, "files": files})
         return f"pant-pankaj/{name}", "main"
 
-    def add_spec_documents(self, full_name, branch, documents):
-        FakeGitHub.documents.append({"repo": full_name, "files": sorted(documents)})
+    def download_source_archive(self, full_name, branch):
+        return github_zip(self.source)
 
     def provision_app_variables(self, *args, **kwargs):
         return None
