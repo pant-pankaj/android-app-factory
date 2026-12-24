@@ -57,16 +57,25 @@ class AppCreate(BaseModel):
     certificate_city: str = Field(min_length=1, max_length=128)
     certificate_state: str = Field(min_length=1, max_length=128)
     certificate_country: str = Field(min_length=2, max_length=2)
-    technology: Technology = "native"
+    # New apps take it from their approved specification; otherwise "native" unless given.
+    technology: Technology | None = None
     owner_user_id: str | None = Field(default=None, max_length=36)
-    # Used only when the factory creates the repository; an existing one brings its own specs and code.
+    # A new repository starts from an approved specification (spec_id) or a hand-written brief.
+    # An existing repository brings its own specification files and code.
+    spec_id: str | None = Field(default=None, max_length=36)
     brief: ProductBrief | None = None
-    include_scaffold: bool = False
+    # Whether the new repository also gets a buildable project. Unset means: yes for an approved
+    # specification (the project is generated from it), no for a hand-written brief.
+    include_scaffold: bool | None = None
 
     @model_validator(mode="after")
     def require_brief_for_new_repository(self) -> "AppCreate":
-        if not self.source_repository and self.brief is None:
+        if not self.source_repository and self.brief is None and not self.spec_id:
             raise ValueError("Describe the app in the product brief, or give an existing repository")
+        if self.spec_id and self.brief is not None:
+            raise ValueError("Use either an approved specification or a hand-written brief, not both")
+        if self.spec_id and self.source_repository:
+            raise ValueError("An existing repository brings its own specification files")
         return self
 
     @field_validator("package_id")
@@ -124,6 +133,7 @@ class AppRead(BaseModel):
     certificate_serial_number: str | None = None
     certificate_validity_days: int | None = None
     technology: str | None = "native"
+    spec_id: str | None = None
     has_specs: bool = False
     owner_user_id: str | None = None
     owner_username: str | None = None

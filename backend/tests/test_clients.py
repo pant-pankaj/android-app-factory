@@ -175,6 +175,9 @@ def test_every_technology_keeps_the_factory_workflow_contract(technology: str) -
     module = TECHNOLOGIES[technology]
     files = module.files("com.client.app", "Client App")
     assert files and ".github/workflows/android-build.yml" not in files
+    from test_specs import sample_spec
+    shaped = module.files("com.client.app", "Client App", spec=sample_spec("smoke", technology))
+    assert shaped and ".github/workflows/android-build.yml" not in shaped
     workflow = yaml.safe_load(module.workflow())
     assert workflow[True]["workflow_dispatch"]["inputs"]["build_type"]["options"] == ["aab", "apk"]
     steps = workflow["jobs"]["release"]["steps"]

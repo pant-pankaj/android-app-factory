@@ -13,7 +13,9 @@ A self-hosted web platform for generating, building, signing, and downloading An
 ## Implemented
 
 - FastAPI API, dashboard with username/password logins (accounts created on the server with `python -m app.manage`), persistent app registry and build jobs.
-- Create-app flow starts from a product brief. The factory creates a private GitHub repository holding that app's own `APP_SPEC.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `TECH_STACK.md`, `DATA_AND_API.md`, `SECURITY_PRIVACY.md`, `TEST_PLAN.md` and `RELEASE.md`, plus a release workflow for the chosen technology: **Native Android (Kotlin/Java)**, **Flutter**, **.NET MAUI**, **React Native (Expo)** or **Ionic / Capacitor**. No code structure, theme or library is imposed. A one-screen scaffold in the brand colours is available on request; it is a starting point, not a finished app.
+- **Specification-first apps.** Every new repository starts from that app's own eight specification files (`APP_SPEC.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `TECH_STACK.md`, `DATA_AND_API.md`, `SECURITY_PRIVACY.md`, `TEST_PLAN.md`, `RELEASE.md`), written one of two ways:
+  - **From an approved specification (recommended):** the Factory turns the client's brief into the app's specification, choosing the technology, architecture, navigation, design tokens, dependencies and permissions from the brief with a recorded reason for each. The eight files link to each other and are checked for agreement, close matches with earlier apps need a stated reason, and an admin approves before anything is generated. The repository then gets a project built from the specification that produces a signed APK/AAB straight away (switch it off for specification files only). See [docs/SPEC-FIRST-GENERATION.md](docs/SPEC-FIRST-GENERATION.md).
+  - **From a hand-written product brief:** the admin's answers are written into the eight files as given, with a release workflow for the chosen technology: **Native Android (Kotlin/Java)**, **Flutter**, **.NET MAUI**, **React Native (Expo)** or **Ionic / Capacitor**. A one-screen scaffold in the brand colours is available on request.
 - Register an app that already has its own private repository. It is checked first and keeps its own code and release workflow (see [docs/REGISTER-EXISTING-REPO.md](docs/REGISTER-EXISTING-REPO.md)).
 - Client accounts: administrators create client logins in the dashboard and assign each app to a client. Clients sign in and see only their own apps, builds and handover export; creating apps, builds, listing edits and account management stay admin-only.
 - Separation check before export: flags another client's matching package prefix, certificate name/organisation, repository or certificate, and scans the app's source for your own details (set `FACTORY_OWNER_IDENTIFIERS`). It also reports missing specifications and any specification text, source files or complete dependency set shared with another registered app.
@@ -38,7 +40,7 @@ The GitHub token must have permission to create private repositories for the aut
 ## Build lifecycle
 
 1. Connect to the dashboard with the factory API token.
-2. Create an app. Fill in the product brief to create a private GitHub repo with the app's specifications, or register an existing private repository. An app without a scaffold can be built once its code is on the default branch.
+2. Create an app: draft and approve the client's specification (step 1 of the dashboard) and create the app from it, fill in a hand-written product brief, or register an existing private repository. An app without a generated project can be built once its code is on the default branch.
 3. The server assigns a unique System ID, creates a new per-app JKS signing key and X.509 certificate from the submitted certificate subject, records the certificate fingerprint and serial number, encrypts the identity in its vault, installs the release workflow if the repository has none, and provisions encrypted repository Actions secrets. Certificate subject details are immutable after creation; existing app keys are never regenerated.
 4. Queue APK or AAB. The API dispatches GitHub Actions; the dashboard refreshes the run status.
 5. On success, the API retrieves the artifact from GitHub and exposes it through the authenticated download endpoint.
@@ -48,4 +50,4 @@ Only trusted source repositories should receive signing secrets: Gradle build sc
 
 Production: https://apps.nexoriahome.in/ (see docs/DEPLOY-RUNBOOK.md for updates, backups and rollback).
 
-See docs/ARCHITECTURE.md, docs/SECURITY.md, docs/GITHUB-ACTIONS-BUILD.md, docs/INTERSERVER-DEPLOYMENT.md, docs/DEPLOY-RUNBOOK.md, and backend/README.md.
+See docs/SPEC-FIRST-GENERATION.md, docs/ARCHITECTURE.md, docs/SECURITY.md, docs/GITHUB-ACTIONS-BUILD.md, docs/INTERSERVER-DEPLOYMENT.md, docs/DEPLOY-RUNBOOK.md, and backend/README.md.

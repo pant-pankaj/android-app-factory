@@ -1,4 +1,4 @@
-"""The eight specification files every app repository carries, written from its product brief.
+"""The eight specification files written from a hand-written product brief (no derived decisions).
 
 Nothing here supplies product decisions: a section exists only when the brief answers it, so two
 apps share headings at most, never content.

@@ -15,14 +15,18 @@ from app.database import get_db
 from app.distinctness import build_profile
 from app.github_actions import GitHubActions, GitHubIntegrationError, repository_name
 from app.keystore_vault import KeystoreVault
-from app.models import AppProject, User
+from app.models import AppProject, AppSpec, User
 from app.repo_check import check_repository
 from app.repo_files import RepoFiles
+from app.routers.specs import documents_for
 from app.schemas import AppCreate, AppRead, OwnerAssign, RepositoryCheck
 from app.security import Principal, current_principal, require_admin
 from app.settings import settings
 from app.signing import SigningError, ensure_signing_identity
 from app.specs import spec_files
+from app.specs.consistency import check_project
+from app.specs.render import render_readme
+from app.specs.tokens import TEXT_MIN, ensure_contrast
 from app.starters.common import Look
 
 router = APIRouter(prefix="/api/apps", tags=["apps"])
@@ -66,17 +70,56 @@ def check_existing_repository(
         raise HTTPException(status_code=502, detail=f"Could not check the repository: {exc}") from exc
 
 
-def _new_repository_files(payload: AppCreate) -> dict[str, str]:
-    """The app's own specification files, plus a buildable scaffold only when asked for."""
-    starter = starters.get(payload.technology)
+def _new_repository_files(payload: AppCreate, technology: str, spec_record: AppSpec | None) -> dict[str, str]:
+    """The app's own specification files, plus a buildable project when asked for.
+
+    From an approved specification, the eight files are the linked ones the Factory derived from
+    the client's brief, and the project (on unless switched off) is generated from that same
+    specification and checked against it. From a hand-written brief, the files carry the brief's
+    answers and the optional scaffold is one screen in the brief's colours.
+    """
+    starter = starters.get(technology)
+    if spec_record is not None:
+        spec = json.loads(spec_record.spec_json)
+        docs = documents_for(spec_record, {"package_id": payload.package_id})
+        files = {(".factory/spec.json" if name == "spec.json" else name): text for name, text in docs.items()}
+        if payload.include_scaffold is not False:
+            project = starter.files(payload.package_id, payload.name, spec=spec)
+            problems = check_project(spec, project)
+            if problems:
+                raise HTTPException(status_code=500, detail="Generated project does not match its specification: "
+                                    + "; ".join(problems))
+            files |= project
+            files.setdefault("README.md", render_readme(spec))
+        return files
     files = spec_files(payload.name, payload.package_id, starter.LABEL, payload.brief)
     if payload.include_scaffold:
-        look = Look(
-            primary=payload.brief.primary_color or Look.primary,
-            background=payload.brief.background_color or Look.background,
-        )
+        background = payload.brief.background_color or Look.background
+        # The scaffold draws the app name in the brand colour; keep it readable (WCAG AA) on the background.
+        primary = ensure_contrast((payload.brief.primary_color or Look.primary).upper(), background.upper(), TEXT_MIN)
+        look = Look(primary=primary, background=background)
         files |= starter.files(payload.package_id, payload.name, look)
     return files
+
+
+def _approved_spec(db: Session, payload: AppCreate) -> AppSpec | None:
+    """An app generated from a specification needs that specification approved and unused."""
+    if not payload.spec_id:
+        return None
+    record = db.get(AppSpec, payload.spec_id)
+    if record is None:
+        raise HTTPException(status_code=422, detail="Specification not found")
+    if record.status == "used":
+        raise HTTPException(status_code=409, detail="This specification already produced an app; each app needs its own")
+    if record.status != "approved":
+        raise HTTPException(status_code=422, detail="Approve the specification before creating the app")
+    if payload.technology and payload.technology != record.technology:
+        raise HTTPException(status_code=422, detail=f"The approved specification chose {record.technology}")
+    if payload.name.strip() != record.app_name.strip():
+        raise HTTPException(status_code=422, detail=f"App name must match the specification ('{record.app_name}')")
+    if record.owner_user_id and payload.owner_user_id != record.owner_user_id:
+        raise HTTPException(status_code=422, detail="Assign the app to the client named in its specification")
+    return record
 
 
 @router.post("", response_model=AppRead, status_code=status.HTTP_201_CREATED)
@@ -87,11 +130,13 @@ def create_app(
         owner = db.get(User, payload.owner_user_id)
         if owner is None or owner.role != "client":
             raise HTTPException(status_code=422, detail="Choose an existing client account")
+    spec_record = _approved_spec(db, payload)
+    technology = spec_record.technology if spec_record else (payload.technology or "native")
     if not settings.keystore_master_key_b64:
         raise HTTPException(status_code=503, detail="KEYSTORE_MASTER_KEY_B64 is not configured on the factory server")
     if payload.source_repository:
         try:
-            files, result = _inspect(payload.source_repository, payload.technology, payload.package_id)
+            files, result = _inspect(payload.source_repository, technology, payload.package_id)
         except (GitHubIntegrationError, zipfile.BadZipFile) as exc:
             raise HTTPException(status_code=502, detail=f"App provisioning failed: {exc}") from exc
         if result["problems"]:
@@ -100,13 +145,16 @@ def create_app(
                 detail="This repository is not ready to register. " + " ".join(result["problems"]),
             )
     else:
-        files = RepoFiles.from_mapping(_new_repository_files(payload))
+        files = RepoFiles.from_mapping(_new_repository_files(payload, technology, spec_record))
     project = AppProject(
-        **payload.model_dump(exclude={"brief", "include_scaffold"}),
+        **payload.model_dump(exclude={"brief", "include_scaffold", "technology"}),
+        technology=technology,
         source_profile=json.dumps(build_profile(files)),
     )
     if payload.brief and not project.description:
         project.description = payload.brief.purpose
+    if spec_record and not project.description:
+        project.description = json.loads(spec_record.spec_json)["app"]["purpose"]
     db.add(project)
     try:
         db.flush()
@@ -143,13 +191,16 @@ def create_app(
                 )
                 project.source_repository = f"https://github.com/{full_name}"
             full_name = repository_name(project.source_repository)
-            github.install_workflow(full_name, branch, payload.technology)
+            github.install_workflow(full_name, branch, technology)
             github.provision_app_variables(full_name, payload.package_id, payload.name)
             github.provision_secrets(full_name, signing)
         finally:
             github.close()
         project.github_default_branch = branch
         project.signing_key_ref = f"keystores/{project.id}.jks.enc"
+        if spec_record:
+            spec_record.status = "used"
+            spec_record.app_id = project.id
         db.commit()
     except IntegrityError as exc:
         db.rollback()

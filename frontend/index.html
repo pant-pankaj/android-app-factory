@@ -68,13 +68,96 @@
       <div id="clientsList" class="clients-list"></div>
     </section>
 
+    <section id="specPanel" class="panel spec-panel" aria-labelledby="specTitle" hidden>
+      <div class="panel-heading">
+        <div><p class="eyebrow">STEP 1 · CLIENT BRIEF</p><h2 id="specTitle">Design this client's app</h2></div>
+        <div class="workspace-actions" id="sampleButtons"></div>
+      </div>
+      <p class="hint">Every new app starts from its own brief. The Factory turns it into eight linked specification files (APP_SPEC, DESIGN_SYSTEM, ARCHITECTURE, TECH_STACK, DATA_AND_API, SECURITY_PRIVACY, TEST_PLAN, RELEASE), chooses the technology, look and libraries from it, and checks it against earlier apps. You approve it before any code is generated.</p>
+      <form id="briefForm" class="brief-form">
+        <fieldset><legend>Client and purpose</legend>
+          <div class="brief-grid">
+            <div><label for="briefClient">Client name</label><input id="briefClient" name="client_name" required maxlength="120"></div>
+            <div><label for="briefApp">App name</label><input id="briefApp" name="app_name" required maxlength="60"></div>
+            <div><label for="briefOwner">Client account</label><select id="briefOwner" name="owner_user_id"><option value="">No client account yet</option></select></div>
+          </div>
+          <label for="briefPurpose">Purpose: what the app lets people do</label><textarea id="briefPurpose" name="purpose" rows="2" required minlength="10"></textarea>
+          <label for="briefProblem">Problem it solves today</label><textarea id="briefProblem" name="problem" rows="2" required minlength="10"></textarea>
+          <label for="briefAudience">Who uses it, and where</label><textarea id="briefAudience" name="audience" rows="2" required minlength="5"></textarea>
+          <label for="briefOut">Out of scope (one per line)</label><textarea id="briefOut" name="out_of_scope" rows="2"></textarea>
+        </fieldset>
+        <fieldset><legend>Features, people and data</legend>
+          <label for="briefFeatures">Features, one per line: Name | must/should/could | what it does | device needs | data used | roles</label>
+          <textarea id="briefFeatures" name="features" rows="5" required placeholder="Book session | must | Pick a therapist and a free slot | | Appointment | Patient"></textarea>
+          <p class="hint">Device needs: camera, photo_library, location, maps, push_notifications, local_notifications, biometric, barcode_scan, bluetooth, background_sync, file_export, audio_recording, contacts, payments (comma separated).</p>
+          <div class="brief-grid">
+            <div><label for="briefRoles">User roles (comma separated)</label><input id="briefRoles" name="user_roles" value="User"></div>
+            <div><label for="briefScreens">Top-level screens (optional, comma separated)</label><input id="briefScreens" name="screens"></div>
+          </div>
+          <label for="briefJourneys">Journeys, one per line: Name | role | step &gt; step &gt; step | features</label>
+          <textarea id="briefJourneys" name="journeys" rows="3"></textarea>
+          <label for="briefEntities">Data, one per line: Name | field, field, field | sensitive (yes/no) | description</label>
+          <textarea id="briefEntities" name="entities" rows="3"></textarea>
+        </fieldset>
+        <fieldset><legend>Brand</legend>
+          <div class="brief-grid">
+            <div><label for="briefPrimary">Primary colour</label><input id="briefPrimary" name="primary_color" type="color" value="#3355aa"></div>
+            <div><label for="briefSecondary">Secondary colour (optional, #RRGGBB)</label><input id="briefSecondary" name="secondary_color" pattern="#[0-9A-Fa-f]{6}"></div>
+            <div><label for="briefPersonality">Personality</label><select id="briefPersonality" name="personality">
+              <option>friendly</option><option>calm</option><option>playful</option><option>premium</option><option>bold</option><option>utilitarian</option></select></div>
+            <div><label for="briefFont">Brand font (optional)</label><input id="briefFont" name="font_preference" maxlength="60"></div>
+            <div><label for="briefDark">Theme</label><select id="briefDark" name="dark_mode"><option value="system">Light and dark</option><option value="light_only">Light only</option><option value="dark_only">Dark only</option></select></div>
+            <div><label for="briefTone">Tone of voice (optional)</label><input id="briefTone" name="tone_of_voice" maxlength="200"></div>
+          </div>
+        </fieldset>
+        <fieldset><legend>Technical context</legend>
+          <div class="brief-grid">
+            <div><label for="briefDevices">Phones</label><select id="briefDevices" name="target_devices"><option value="mixed">Mixed</option><option value="low_end">Low-end</option><option value="mainstream">Mainstream</option><option value="high_end">High-end</option></select></div>
+            <div><label for="briefConn">Connectivity</label><select id="briefConn" name="connectivity"><option value="mostly_online">Mostly online</option><option value="always_online">Always online</option><option value="often_offline">Often offline</option><option value="offline_first">Offline first</option></select></div>
+            <div><label for="briefBackend">Backend</label><select id="briefBackend" name="backend"><option value="none">None</option><option value="existing_api">Client's existing API</option><option value="new_backend">New backend</option><option value="third_party_service">Third-party service</option></select></div>
+            <div><label for="briefAuth">Sign-in</label><select id="briefAuth" name="authentication"><option value="none">None</option><option value="email_password">Email and password</option><option value="phone_otp">Phone OTP</option><option value="social">Social</option><option value="sso">Company SSO</option></select></div>
+            <div><label for="briefUsers">Expected users</label><select id="briefUsers" name="expected_users"><option value="hundreds">Hundreds</option><option value="tens">Tens</option><option value="thousands">Thousands</option><option value="large">Large</option></select></div>
+            <div><label for="briefMoney">Monetization</label><select id="briefMoney" name="monetization"><option value="none">None</option><option value="paid">Paid app</option><option value="in_app_purchase">In-app purchase</option><option value="subscription">Subscription</option><option value="ads">Ads</option></select></div>
+            <div><label for="briefAnalytics">Analytics</label><select id="briefAnalytics" name="analytics"><option value="none">None</option><option value="privacy_friendly">Privacy-friendly</option><option value="full">Full</option></select></div>
+            <div><label for="briefCategory">Store category</label><input id="briefCategory" name="store_category" maxlength="60"></div>
+            <div><label for="briefMinApi">Minimum Android API (optional)</label><input id="briefMinApi" name="min_android_api" type="number" min="24" max="35"></div>
+          </div>
+          <div class="brief-grid">
+            <div><label for="briefIntegrations">Integrations (comma separated)</label><input id="briefIntegrations" name="integrations"></div>
+            <div><label for="briefSensitive">Sensitive data (health, financial, precise_location, children, contacts, photos, government_id, messages)</label><input id="briefSensitive" name="sensitive_data"></div>
+            <div><label for="briefLanguages">Languages (codes, comma separated)</label><input id="briefLanguages" name="languages" value="en"></div>
+            <div><label for="briefSkills">Team that maintains it (kotlin_java, dart_flutter, csharp_dotnet, javascript_react, web_html_css)</label><input id="briefSkills" name="team_skills"></div>
+            <div><label for="briefFuture">Later platforms (ios, web, desktop)</label><input id="briefFuture" name="future_platforms"></div>
+            <div><label for="briefA11y">Accessibility needs (comma separated)</label><input id="briefA11y" name="accessibility_needs"></div>
+          </div>
+          <div class="brief-checks">
+            <label class="export-option"><input type="checkbox" name="existing_web_app"><span>Client already has a web app to reuse</span></label>
+            <label class="export-option"><input type="checkbox" name="crash_reporting"><span>Client wants crash reporting</span></label>
+          </div>
+          <label for="briefNotes">Other notes (optional)</label><textarea id="briefNotes" name="notes" rows="2"></textarea>
+        </fieldset>
+        <fieldset><legend>Technology</legend>
+          <div class="brief-grid">
+            <div><label for="briefOverride">Technology</label><select id="briefOverride" name="technology_override">
+              <option value="">Let the brief decide (recommended)</option><option value="native">Native Android</option><option value="flutter">Flutter</option><option value="maui">.NET MAUI</option><option value="react_native">React Native (Expo)</option><option value="capacitor">Ionic / Capacitor</option></select></div>
+            <div><label for="briefOverrideReason">If you choose it yourself, why?</label><input id="briefOverrideReason" name="override_reason" maxlength="1000"></div>
+          </div>
+        </fieldset>
+        <button class="button button-primary" type="submit">Draft specification</button>
+      </form>
+      <p id="specMessage" class="message" role="status"></p>
+      <div id="specResult" class="spec-result" hidden></div>
+    </section>
+
     <section class="content-grid">
       <section id="createPanel" class="panel" aria-labelledby="createTitle">
-        <p class="eyebrow">PROJECT REGISTRY</p>
+        <p class="eyebrow">STEP 2 · PROJECT REGISTRY</p>
         <h2 id="createTitle">Create an Android app</h2>
         <form id="createAppForm" class="stack-form">
+          <input type="hidden" id="appSpecId" name="spec_id">
+          
           <label for="appTechnology">Technology</label>
-          <select id="appTechnology" name="technology" required>
+          <select id="appTechnology" name="technology">
             <option value="native">Native Android (Kotlin/Java)</option>
             <option value="flutter">Flutter</option>
             <option value="maui">.NET MAUI</option>
@@ -93,11 +176,14 @@
           <textarea id="description" name="description" rows="2" maxlength="4000" placeholder="One or two sentences for the app list"></textarea>
           <label for="appSource">Source code</label>
           <select id="appSource">
-            <option value="new">New repository with this app's specifications</option>
-            <option value="scaffold">New repository with specifications and a one-screen scaffold</option>
+            <option value="spec">From the approved specification, with a project that builds</option>
+            <option value="spec_only">From the approved specification, specification files only</option>
+            <option value="new">New repository from a hand-written brief (specifications only)</option>
+            <option value="scaffold">New repository from a hand-written brief, with a one-screen scaffold</option>
             <option value="existing">Register an existing GitHub repository</option>
           </select>
           <p id="sourceHint" class="hint"></p>
+          <p id="appSpecStatus" class="identity-profile">No approved specification yet. Draft and approve one in step 1, or choose another source below.</p>
           <fieldset id="existingFields" class="source-fields" hidden disabled>
             <legend>Existing repository</legend>
             <label for="sourceRepository">Private GitHub repository</label>

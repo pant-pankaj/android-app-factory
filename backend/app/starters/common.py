@@ -172,6 +172,38 @@ def sign_steps(find_apk: str, aab_path: str) -> str:
 """
 
 
+# Applies the app's own build settings from `.factory/android.json` (written from its
+# specification: the permission register and minSdk) to an Android folder that the build
+# tool generated. Repositories without that file are left exactly as they are.
+FACTORY_ANDROID_PATCH = r"""
+            python3 - "$AAF_MANIFEST" $AAF_GRADLE_FILES <<'PY'
+          import json, pathlib, re, sys
+          cfg_path = pathlib.Path(".factory/android.json")
+          if cfg_path.exists():
+              cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+              manifest = pathlib.Path(sys.argv[1])
+              text = manifest.read_text(encoding="utf-8")
+              for name in cfg.get("permissions", []):
+                  if f'android:name="{name}"' not in text:
+                      text = text.replace("<application", f'<uses-permission android:name="{name}" />\n    <application', 1)
+              manifest.write_text(text, encoding="utf-8")
+              min_sdk = int(cfg.get("min_sdk") or 0)
+              for name in sys.argv[2:]:
+                  path = pathlib.Path(name)
+                  if not min_sdk or not path.exists():
+                      continue
+                  gradle = path.read_text(encoding="utf-8")
+                  if name.endswith("gradle.properties"):
+                      gradle = re.sub(r"(?m)^android\.minSdkVersion=.*\n?", "", gradle).rstrip("\n") + f"\nandroid.minSdkVersion={min_sdk}\n"
+                  else:
+                      gradle = re.sub(r"minSdk\s*=\s*[^\n]+", f"minSdk = {min_sdk}", gradle)
+                      gradle = re.sub(r"minSdkVersion\s*=\s*(\d+)", lambda m: f"minSdkVersion = {max(min_sdk, int(m.group(1)))}", gradle)
+                      gradle = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", f"minSdkVersion {min_sdk}", gradle)
+                  path.write_text(gradle, encoding="utf-8")
+          PY
+"""
+
+
 def identifier(value: str, *, lower: bool) -> str:
     """Turn an app name into a safe code identifier (Dart package or C# namespace)."""
     words = [w for w in "".join(c if c.isalnum() else " " for c in value).split() if w.isascii()]

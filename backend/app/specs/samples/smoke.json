@@ -1,0 +1,17 @@
+{
+  "client_name": "Factory CI",
+  "app_name": "Starter Smoke Test",
+  "purpose": "Exercise the spec-driven scaffold of every technology in continuous integration.",
+  "problem": "Generated projects must keep compiling and signing as the Factory changes.",
+  "audience": "The Factory's own build pipeline.",
+  "features": [
+    {"name": "Field notes", "description": "Write notes that are stored on the device and synced later.", "priority": "must", "entities": ["Note"]},
+    {"name": "Photo attach", "description": "Attach a photo taken with the camera to a note.", "priority": "must", "capabilities": ["camera"], "entities": ["Note"]},
+    {"name": "Share note", "description": "Share a note as a file.", "priority": "should", "capabilities": ["file_export"], "entities": ["Note"]}
+  ],
+  "entities": [{"name": "Note", "fields": ["title", "body", "photo", "updated_at"]}],
+  "brand": {"primary_color": "#3355AA", "personality": "friendly"},
+  "connectivity": "often_offline",
+  "backend": "existing_api",
+  "languages": ["en"]
+}

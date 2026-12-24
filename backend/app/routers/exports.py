@@ -31,9 +31,10 @@ from app.database import get_db
 from app.distinctness import build_profile, compare_with_registered_apps
 from app.github_actions import GitHubActions, GitHubIntegrationError, repository_name
 from app.keystore_vault import KeystoreVault, KeystoreVaultError
-from app.models import AppProject, BuildJob
+from app.models import AppProject, AppSpec, BuildJob
 from app.repo_check import spec_problems
 from app.repo_files import RepoFiles
+from app.routers.specs import documents_for
 from app.security import Principal, current_principal, require_admin
 from app.separation import compare_with_other_apps, owner_identifiers, scan_source
 from app.settings import settings
@@ -251,8 +252,27 @@ def _source_facts(source_zip: bytes) -> dict:
     return facts
 
 
+def _spec_handover(db: Session, project: AppProject) -> tuple[list[str], dict[str, str]]:
+    """The approved specification this app was generated from: a handover section and its files."""
+    record = db.get(AppSpec, project.spec_id) if project.spec_id else None
+    if record is None:
+        return [], {}
+    spec = json.loads(record.spec_json)
+    docs = documents_for(record, {"package_id": project.package_id, "repository": project.source_repository})
+    section = [
+        "", "## Specification", "",
+        f"- Built from approved specification `{record.id}` (approved by {record.approved_by or 'unknown'}"
+        + (f" on {record.approved_at.date().isoformat()}" if record.approved_at else "") + ").",
+        f"- Technology: {spec['technology']['label']}"
+        + (f" (chosen by the Factory team: {record.override_reason})" if record.override_reason else " (chosen from the brief)") + ".",
+        f"- minSdk {spec['release']['min_sdk']}, targetSdk {spec['release']['target_sdk']}; release gates: {', '.join(spec['release']['gates'])}.",
+        "- The eight specification files are in `documentation/spec/` and at the root of the app's repository.",
+    ]
+    return section, docs
+
+
 def _handover_document(project: AppProject, bundle: dict, cert_details: str | None,
-                       facts: dict | None, jobs: list[BuildJob]) -> str:
+                       facts: dict | None, jobs: list[BuildJob], spec_section: list[str] | None = None) -> str:
     lines = [
         f"# Client Application Handover — {project.name}", "",
         f"- Application: **{project.name}**",
@@ -279,6 +299,7 @@ def _handover_document(project: AppProject, bundle: dict, cert_details: str | No
         ]
     else:
         lines.append("- Source inventory was not selected for this export.")
+    lines += spec_section or []
     lines += [
         "", "## Signing identity", "",
         "- Keystore format: " + str(bundle.get("store_type", "Unknown")),
@@ -511,8 +532,11 @@ def export_client_package(
             if cert_details and "project_documentation" in selected:
                 _add_bytes(archive, "signing/certificate-details.txt", cert_details.encode())
             if "project_documentation" in selected:
-                document = _handover_document(project, bundle or {}, cert_details, facts, jobs)
+                spec_section, spec_docs = _spec_handover(db, project)
+                document = _handover_document(project, bundle or {}, cert_details, facts, jobs, spec_section)
                 _add_bytes(archive, "documentation/CLIENT-HANDOVER.md", document.encode())
+                for name, text in spec_docs.items():
+                    _add_bytes(archive, f"documentation/spec/{name}", text.encode())
                 _add_bytes(archive, "documentation/TECHNICAL-INVENTORY.json", json.dumps(facts or {}, indent=2).encode())
                 _add_bytes(archive, "documentation/BUILD-HISTORY.json", json.dumps([
                     {"job_id": j.id, "type": j.build_type, "status": j.status, "revision": j.source_revision,
