@@ -28,8 +28,14 @@
       }
     });
     const body = response.status === 204 ? null : await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body?.detail || `Request failed (${response.status})`);
+    if (!response.ok) throw new Error(errorText(body?.detail) || `Request failed (${response.status})`);
     return body;
+  }
+
+  // Validation errors arrive as a list of { loc, msg }; everything else is a plain string.
+  function errorText(detail) {
+    if (!Array.isArray(detail)) return detail;
+    return detail.map(item => `${item.loc.slice(1).join(" ").replaceAll("_", " ")}: ${item.msg}`).join(". ");
   }
 
   function make(tag, className, text) {
@@ -125,7 +131,7 @@
       const box = make("div", "check-results");
       box.append(make("strong", "", result.ok ? "Separation check passed" : "Separation check found issues"));
       const list = make("ul");
-      if (result.ok) list.append(make("li", "ok", `Nothing ties this app to you or to another client${result.files_scanned ? ` (${result.files_scanned} source files scanned)` : ""}.`));
+      if (result.ok) list.append(make("li", "ok", `Nothing ties this app to you or to another client, and nothing is copied from another app${result.files_scanned ? ` (${result.files_scanned} source files scanned)` : ""}.`));
       for (const finding of result.findings) list.append(make("li", finding.level, finding.message));
       for (const note of result.notes) list.append(make("li", "", note));
       box.append(list);
@@ -407,6 +413,13 @@
       identityPanel.append(make("p", "package", `Certificate validity: ${app.certificate_validity_days || 10000} days · Registered: ${app.created_at ? new Date(app.created_at).toLocaleDateString() : "Unknown"}`));
       identityPanel.append(make("p", "package", `SHA-256 fingerprint: ${app.certificate_fingerprint_sha256 || "Unavailable"}`));
       body.append(identityPanel);
+      if (app.has_specs && app.source_repository) {
+        const specs = make("a", "package", "Open specifications on GitHub");
+        specs.href = app.source_repository;
+        specs.target = "_blank";
+        specs.rel = "noopener noreferrer";
+        body.append(specs);
+      }
       if (app.description) body.append(make("p", "description", app.description));
       const actions = make("div", "app-actions");
       const apk = make("button", "button button-quiet", "Queue APK");
@@ -690,6 +703,61 @@
     message("authMessage", "Signed out.", true);
   });
 
+  const sourceHints = {
+    new: "Creates a private repository with the eight specification files. Developers choose the structure, design and libraries that fit them.",
+    scaffold: "Also adds the smallest project that builds, in the brand colours. It is a starting point, not a finished app.",
+    existing: "The repository keeps its own code, specifications and build workflow."
+  };
+
+  function applySource() {
+    const source = $("appSource").value;
+    const existing = source === "existing";
+    // A disabled fieldset is skipped by validation and by FormData.
+    $("existingFields").hidden = $("existingFields").disabled = !existing;
+    $("briefFields").hidden = $("briefFields").disabled = existing;
+    $("sourceHint").textContent = sourceHints[source];
+    $("repositoryResult").replaceChildren();
+  }
+
+  function readBrief() {
+    const brief = {};
+    for (const field of document.querySelectorAll("#briefFields [data-brief]")) {
+      const value = field.value.trim();
+      if ("list" in field.dataset) brief[field.dataset.brief] = value.split("\n").map(line => line.trim()).filter(Boolean);
+      else if (value) brief[field.dataset.brief] = value;
+    }
+    return brief;
+  }
+
+  $("appSource").addEventListener("change", applySource);
+  $("createAppForm").addEventListener("reset", () => window.setTimeout(applySource));
+  applySource();
+
+  $("checkRepository").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const fields = [$("packageId"), $("sourceRepository")];
+    if (!fields.every(field => field.reportValidity())) return;
+    const target = $("repositoryResult");
+    setButtonLoading(button, true, "Checking…");
+    try {
+      const result = await api("/apps/check-repository", {
+        method: "POST",
+        body: JSON.stringify({ source_repository: $("sourceRepository").value.trim(), technology: $("appTechnology").value, package_id: $("packageId").value.trim() })
+      });
+      const box = make("div", "check-results");
+      box.append(make("strong", "", result.problems.length ? "Not ready to register" : "Ready to register"));
+      const list = make("ul");
+      for (const text of result.problems) list.append(make("li", "error", text));
+      for (const text of result.warnings) list.append(make("li", "warning", text));
+      box.append(list);
+      target.replaceChildren(box);
+    } catch (error) {
+      target.replaceChildren(make("p", "message", error.message));
+    } finally {
+      setButtonLoading(button, false);
+    }
+  });
+
   $("createAppForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     const formElement = event.currentTarget;
@@ -697,11 +765,15 @@
     const payload = Object.fromEntries(form.entries());
     const submitButton = formElement.querySelector('button[type="submit"]');
     for (const key of ["description", "source_repository", "owner_user_id"]) if (!payload[key]) delete payload[key];
+    if ($("appSource").value !== "existing") {
+      payload.brief = readBrief();
+      payload.include_scaffold = $("appSource").value === "scaffold";
+    }
     setButtonLoading(submitButton, true, "Creating app & signing identity…");
     try {
       await api("/apps", { method: "POST", body: JSON.stringify(payload) });
       formElement.reset();
-      message("createMessage", "App created with a new unique keystore, certificate, signing identity and System ID. Private GitHub repository and signing credentials are configured.", true);
+      message("createMessage", "App created with a new unique keystore, certificate, signing identity and System ID. Its private GitHub repository and signing credentials are configured.", true);
       await loadApps();
     } catch (error) {
       message("createMessage", error.message);

@@ -9,14 +9,22 @@ Once a developer commits their own `android/` folder, the workflow leaves it alo
 
 import json
 
-from app.starters.common import HEADER, SIGNING_SETUP, VERIFY_AND_UPLOAD, identifier, sign_steps
+from app.starters.common import (
+    HEADER,
+    SIGNING_SETUP,
+    VERIFY_AND_UPLOAD,
+    Look,
+    identifier,
+    sign_steps,
+)
 
 LABEL = "Flutter"
 
 
-def files(package_id: str, app_name: str = "Android App") -> dict[str, str]:
+def files(package_id: str, app_name: str = "Android App", look: Look = Look()) -> dict[str, str]:
     name = identifier(app_name, lower=True)
-    title = json.dumps(app_name)  # a valid Dart string literal
+    widget = identifier(app_name, lower=False) + "Root"
+    title = json.dumps(app_name).replace("$", "\\$")  # a valid Dart string literal
     return {
         "pubspec.yaml": f"""name: {name}
 description: {json.dumps(app_name)}
@@ -35,19 +43,19 @@ flutter:
 """,
         "lib/main.dart": f"""import 'package:flutter/material.dart';
 
-void main() => runApp(const MyApp());
+void main() => runApp(const {widget}());
 
-class MyApp extends StatelessWidget {{
-  const MyApp({{super.key}});
+class {widget} extends StatelessWidget {{
+  const {widget}({{super.key}});
 
   @override
   Widget build(BuildContext context) {{
     return MaterialApp(
       title: {title},
-      theme: ThemeData(useMaterial3: true),
       home: const Scaffold(
+        backgroundColor: Color(0xFF{look.background[1:]}),
         body: Center(
-          child: Text('Your app is ready to customize.', style: TextStyle(fontSize: 20)),
+          child: Text({title}, style: TextStyle(fontSize: 20, color: Color(0xFF{look.primary[1:]}))),
         ),
       ),
     );

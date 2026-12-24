@@ -28,9 +28,12 @@ from starlette.background import BackgroundTask
 
 from app.access import app_or_404
 from app.database import get_db
+from app.distinctness import build_profile, compare_with_registered_apps
 from app.github_actions import GitHubActions, GitHubIntegrationError, repository_name
 from app.keystore_vault import KeystoreVault, KeystoreVaultError
 from app.models import AppProject, BuildJob
+from app.repo_check import spec_problems
+from app.repo_files import RepoFiles
 from app.security import Principal, current_principal, require_admin
 from app.separation import compare_with_other_apps, owner_identifiers, scan_source
 from app.settings import settings
@@ -554,12 +557,13 @@ def export_client_package(
 def separation_check(
     app_id: str, db: Session = Depends(get_db), principal: Principal = Depends(require_admin)
 ) -> dict:
-    """Run before exporting: does this app carry your details or another client's?"""
+    """Run before exporting: your details, another client's, or content copied from another app?"""
     project = app_or_404(db, app_id, principal)
     findings = compare_with_other_apps(db, project)
     identifiers = owner_identifiers()
     scanned = 0
-    if project.source_repository and identifiers:
+    notes = []
+    if project.source_repository:
         github = GitHubActions()
         try:
             source_zip = github.download_source_archive(
@@ -571,7 +575,16 @@ def separation_check(
             github.close()
         source_findings, scanned = scan_source(source_zip, identifiers)
         findings.extend(source_findings)
-    notes = []
+        files = RepoFiles.from_zip(source_zip)
+        findings.extend({"level": "warning", "message": item} for item in spec_problems(files))
+        project.source_profile = json.dumps(build_profile(files))
+        db.commit()
+        copied, unknown = compare_with_registered_apps(db, project)
+        findings.extend(copied)
+        if unknown:
+            notes.append(
+                f"{unknown} other app(s) could not be compared yet. Run this check on them once to include them."
+            )
     if not identifiers:
         notes.append(
             "Add FACTORY_OWNER_IDENTIFIERS (your email, domain, name) to the server settings "

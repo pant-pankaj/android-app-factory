@@ -88,3 +88,6 @@ button[aria-busy="true"]{cursor:progress}
 .check-results{margin:10px 0;padding:10px 14px;border-radius:12px;background:#0b1220;border:1px solid #ffffff14;font-size:13px}.check-results li{margin:4px 0}.check-results .error{color:#fca5a5}.check-results .warning{color:#fcd34d}.check-results .ok{color:#86efac}
 @media(max-width:760px){.client-form{grid-template-columns:1fr}}
 .content-grid.single{grid-template-columns:1fr}.owner-row select{margin-left:6px;max-width:320px}
+.source-fields{border:1px solid #34465f;border-radius:12px;padding:4px 14px 14px;margin:14px 0 0;min-width:0}.source-fields legend{padding:0 6px;font-size:13px;color:#9fb2cc}.source-fields textarea,.source-fields input{width:100%}.source-fields .button{margin-top:10px}
+.colour-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stack-form select{width:100%;min-width:0}

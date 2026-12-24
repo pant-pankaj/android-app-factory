@@ -1,11 +1,8 @@
+import httpx
 import pytest
 
-from app.github_actions import (
-    GitHubIntegrationError,
-    _starter_project,
-    _workflow_source,
-    repository_name,
-)
+from app.github_actions import GitHubActions, GitHubIntegrationError, repository_name
+from app.starters import native
 
 
 def test_repository_name_accepts_canonical_github_url() -> None:
@@ -27,20 +24,20 @@ def test_repository_name_rejects_non_repository_urls(url: str) -> None:
 
 
 def test_starter_project_has_package_and_signing_configuration() -> None:
-    project = _starter_project("com.example.generated")
+    project = native.files("com.example.generated")
     assert "app/build.gradle.kts" in project
     assert 'applicationId = "com.example.generated"' in project["app/build.gradle.kts"]
     assert "AAF_SIGNING_STORE_PASSWORD" in project["app/build.gradle.kts"]
     assert "com.example.generated" in project[
-        "app/src/main/java/com/example/generated/MainActivity.java"
+        "app/src/main/kotlin/com/example/generated/MainActivity.kt"
     ]
     assert ".github/workflows/android-build.yml" not in project
 
 
 def test_release_workflow_builds_and_uploads_both_artifact_types() -> None:
-    workflow = _workflow_source()
+    workflow = native.workflow()
     assert "workflow_dispatch:" in workflow
-    assert "gradle-version: '8.9'" in workflow
+    assert "gradle-version: '9.4.1'" in workflow
     assert ":app:assembleRelease" in workflow
     assert ":app:bundleRelease" in workflow
     assert "actions/upload-artifact@v4" in workflow
@@ -49,8 +46,6 @@ def test_release_workflow_builds_and_uploads_both_artifact_types() -> None:
 
 
 def test_latest_run_matches_requested_build_type() -> None:
-    from app.github_actions import GitHubActions
-
     client = GitHubActions.__new__(GitHubActions)
     calls = []
 
@@ -84,8 +79,6 @@ def test_latest_run_matches_requested_build_type() -> None:
 
 
 def test_latest_run_does_not_guess_when_matching_build_step_is_missing() -> None:
-    from app.github_actions import GitHubActions
-
     client = GitHubActions.__new__(GitHubActions)
 
     def fake_request(method: str, path: str, **kwargs):
@@ -98,3 +91,17 @@ def test_latest_run_does_not_guess_when_matching_build_step_is_missing() -> None
 
     client._request = fake_request
     assert client.latest_run("owner/repo", "main", "same-sha", "aab") is None
+
+
+@pytest.mark.parametrize(("status", "writes"), [(200, 0), (404, 1)])
+def test_a_repository_keeps_its_own_release_workflow(status: int, writes: int) -> None:
+    requests = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request.method)
+        return httpx.Response(status if request.method == "GET" else 201, json={"content": ""})
+
+    github = GitHubActions(token="test")
+    github.client = httpx.Client(base_url="https://api.github.com", transport=httpx.MockTransport(respond))
+    github.install_workflow("owner/repo", "main", "flutter")
+    assert requests.count("PUT") == writes

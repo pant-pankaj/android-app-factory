@@ -27,7 +27,7 @@ InterServer does not compile Android projects. It is runtime infrastructure and 
 ## Implementation sequence
 
 1. API configuration, health endpoint, persistence, and authentication.
-2. App registry and generated Android project template.
+2. App registry, per-app specifications and optional scaffold.
 3. Per-app signing identity creation and encrypted vault custody.
 4. Private GitHub repository provisioning and Actions secret provisioning.
 5. GitHub Actions workflow template for APK/AAB compilation, signing, verification, and artifact upload.

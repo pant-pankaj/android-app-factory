@@ -10,7 +10,14 @@ commits their own `android/` folder, the workflow builds it as it is.
 import json
 import re
 
-from app.starters.common import NODE_SETUP, SIGNING_SETUP, VERIFY_AND_UPLOAD, header, sign_steps
+from app.starters.common import (
+    NODE_SETUP,
+    SIGNING_SETUP,
+    VERIFY_AND_UPLOAD,
+    Look,
+    header,
+    sign_steps,
+)
 
 LABEL = "React Native (Expo)"
 
@@ -26,7 +33,7 @@ def _slug(app_name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", app_name.lower()).strip("-")[:60] or "android-app"
 
 
-def files(package_id: str, app_name: str = "Android App") -> dict[str, str]:
+def files(package_id: str, app_name: str = "Android App", look: Look = Look()) -> dict[str, str]:
     slug = _slug(app_name)
     package = {
         "name": slug,
@@ -45,7 +52,6 @@ def files(package_id: str, app_name: str = "Android App") -> dict[str, str]:
             "name": app_name,
             "slug": slug,
             "version": "1.0.0",
-            "orientation": "portrait",
             "android": {"package": package_id, "versionCode": 1},
         }
     }
@@ -64,14 +70,13 @@ export default function App() {{
   return (
     <View style={{styles.container}}>
       <Text style={{styles.title}}>{{{json.dumps(app_name)}}}</Text>
-      <Text>Your app is ready to customize.</Text>
     </View>
   );
 }}
 
 const styles = StyleSheet.create({{
-  container: {{ flex: 1, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }},
-  title: {{ fontSize: 22, marginBottom: 8 }},
+  container: {{ flex: 1, backgroundColor: '{look.background}', alignItems: 'center', justifyContent: 'center' }},
+  title: {{ fontSize: 22, color: '{look.primary}' }},
 }});
 """,
         ".gitignore": """node_modules/

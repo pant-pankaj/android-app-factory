@@ -94,6 +94,7 @@ The check runs automatically the first time you export from an app (or with **Ru
 
 Native Android, Flutter, .NET MAUI, React Native (Expo) and Ionic / Capacitor apps all use the same `android-build.yml` contract, so builds, downloads and exports work the same way. The non-native workflows read the application ID and label from repository variables `AAF_APPLICATION_ID` / `AAF_APP_LABEL`, which the factory sets when it creates the app.
 
+- A repository that already has a valid `android-build.yml` keeps it; the factory adds its standard one only when there is none.
 - Flutter, React Native and Capacitor generate their `android/` folder on the first build. If a developer commits their own `android/` folder, it is built as it is.
 - React Native uses the Expo SDK pinned in the starter's package.json; Capacitor needs Node 24 and JDK 21 (the workflow installs both).
 
