@@ -4,6 +4,8 @@
 **Repository reviewed:** `pant-pankaj/android-app-factory` (`main`)  
 **Purpose:** Record what the current codebase actually generates, where it is still only a starter/scaffolding system, what can make client apps look or behave alike, and what must be added before the Factory can reliably produce complete, client-specific Android products.
 
+> **Update, later the same day:** new apps now start from a product brief that becomes the eight specification files, starter code is optional, existing repositories can be registered with their own code and workflow, and the separation check compares specifications, source and dependencies between apps. Sections 2, 3A, 3B and 3G describe the version before that change. The factory still does not write an app's features for you.
+
 ---
 
 ## 1. Executive summary

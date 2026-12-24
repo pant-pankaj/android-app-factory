@@ -6,6 +6,17 @@ Every technology keeps the same contract the factory relies on:
 - one artifact named `android-<build_type>-<run_number>` holding a single signed APK or AAB
 """
 
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Look:
+    """Brand colours a scaffold's single screen uses; plain black on white until the brief says more."""
+
+    primary: str = "#000000"
+    background: str = "#FFFFFF"
+
+
 _HEADER = """name: Android release build
 
 on:

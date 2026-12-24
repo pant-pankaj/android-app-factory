@@ -11,7 +11,14 @@ import html
 import json
 import re
 
-from app.starters.common import NODE_SETUP, SIGNING_SETUP, VERIFY_AND_UPLOAD, header, sign_steps
+from app.starters.common import (
+    NODE_SETUP,
+    SIGNING_SETUP,
+    VERIFY_AND_UPLOAD,
+    Look,
+    header,
+    sign_steps,
+)
 
 LABEL = "Ionic / Capacitor"
 CAPACITOR_VERSION = "^9.2.0"
@@ -19,7 +26,7 @@ CAPACITOR_VERSION = "^9.2.0"
 JAVA_VERSION = "21"
 
 
-def files(package_id: str, app_name: str = "Android App") -> dict[str, str]:
+def files(package_id: str, app_name: str = "Android App", look: Look = Look()) -> dict[str, str]:
     slug = re.sub(r"[^a-z0-9]+", "-", app_name.lower()).strip("-")[:60] or "android-app"
     package = {
         "name": slug,
@@ -42,13 +49,12 @@ def files(package_id: str, app_name: str = "Android App") -> dict[str, str]:
   <title>{title}</title>
   <style>
     body {{ font-family: system-ui, sans-serif; margin: 0; min-height: 100vh;
-           display: flex; flex-direction: column; align-items: center; justify-content: center; }}
-    h1 {{ font-size: 1.5rem; margin: 0 0 .5rem; }}
+           display: flex; flex-direction: column; align-items: center; justify-content: center;
+           color: {look.primary}; background: {look.background}; }}
   </style>
 </head>
 <body>
   <h1>{title}</h1>
-  <p>Your app is ready to customize.</p>
 </body>
 </html>
 """,

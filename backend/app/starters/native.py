@@ -1,22 +1,30 @@
 """Native Android (Gradle) starter project and release workflow."""
 
+import re
+from xml.sax.saxutils import escape
+
+from app.starters.common import Look
+
 LABEL = "Native Android (Kotlin/Java)"
 
 
-def files(package_id: str, app_name: str = "Android App") -> dict[str, str]:
+def files(package_id: str, app_name: str = "Android App", look: Look = Look()) -> dict[str, str]:
+    # aapt reads quotes, @ and ? in string resources as syntax.
+    label = escape(re.sub(r"""(["'\\\\]|^[@?])""", r"\\\1", app_name))
+    project = re.sub(r"[^A-Za-z0-9_-]+", "-", app_name).strip("-") or package_id.rsplit(".", 1)[-1]
     return {
-        "settings.gradle.kts": """pluginManagement {
-    repositories { google(); mavenCentral(); gradlePluginPortal() }
-}
-dependencyResolutionManagement {
+        "settings.gradle.kts": f"""pluginManagement {{
+    repositories {{ google(); mavenCentral(); gradlePluginPortal() }}
+}}
+dependencyResolutionManagement {{
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
-}
-rootProject.name = "AndroidApp"
+    repositories {{ google(); mavenCentral() }}
+}}
+rootProject.name = "{project}"
 include(":app")
 """,
         "build.gradle.kts": """plugins {
-    id("com.android.application") version "8.7.3" apply false
+    id("com.android.application") version "9.2.0" apply false
 }
 """,
         "gradle.properties": """org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
@@ -26,12 +34,12 @@ android.useAndroidX=true
 
 android {{
     namespace = "{package_id}"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {{
         applicationId = "{package_id}"
         minSdk = 23
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
     }}
@@ -58,8 +66,8 @@ android {{
 }}
 """,
         "app/src/main/AndroidManifest.xml": """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:theme="@android:style/Theme.Material.Light.NoActionBar"
-        android:label="Android App" android:allowBackup="false" android:supportsRtl="true">
+    <application android:theme="@style/AppTheme"
+        android:label="@string/app_name" android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -69,22 +77,35 @@ android {{
     </application>
 </manifest>
 """,
-        "app/src/main/java/" + package_id.replace(".", "/") + "/MainActivity.java": f"""package {package_id};
+        "app/src/main/res/values/strings.xml": f"""<resources>
+    <string name="app_name">{label}</string>
+</resources>
+""",
+        "app/src/main/res/values/styles.xml": f"""<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">{look.primary}</item>
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+    <color name="primary">{look.primary}</color>
+    <color name="background">{look.background}</color>
+</resources>
+""",
+        "app/src/main/kotlin/" + package_id.replace(".", "/") + "/MainActivity.kt": f"""package {package_id}
 
-import android.app.Activity;
-import android.os.Bundle;
-import android.widget.TextView;
-import android.view.Gravity;
+import android.app.Activity
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.TextView
 
-public class MainActivity extends Activity {{
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {{
-        super.onCreate(savedInstanceState);
-        TextView label = new TextView(this);
-        label.setText("Your Android app is ready to customize.");
-        label.setTextSize(20);
-        label.setGravity(Gravity.CENTER);
-        setContentView(label);
+class MainActivity : Activity() {{
+    override fun onCreate(savedInstanceState: Bundle?) {{
+        super.onCreate(savedInstanceState)
+        setContentView(TextView(this).apply {{
+            setText(R.string.app_name)
+            setTextColor(getColor(R.color.primary))
+            textSize = 20f
+            gravity = Gravity.CENTER
+        }})
     }}
 }}
 """,
@@ -137,10 +158,10 @@ jobs:
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.4.1'
       - name: Validate signing secrets
         env:
           KEYSTORE_B64: ${{ secrets.AAF_SIGNING_KEYSTORE_BASE64 }}
@@ -171,7 +192,8 @@ jobs:
           AAF_SIGNING_KEY_ALIAS: ${{ secrets.AAF_SIGNING_KEY_ALIAS }}
           AAF_SIGNING_KEY_PASSWORD: ${{ secrets.AAF_SIGNING_KEY_PASSWORD }}
         run: |
-          gradle --no-daemon :app:assembleRelease
+          if [[ -f gradlew ]]; then chmod +x gradlew; GRADLE=./gradlew; else GRADLE=gradle; fi
+          "$GRADLE" --no-daemon :app:assembleRelease
       - name: Build AAB
         if: inputs.build_type == 'aab'
         env:
@@ -179,7 +201,8 @@ jobs:
           AAF_SIGNING_KEY_ALIAS: ${{ secrets.AAF_SIGNING_KEY_ALIAS }}
           AAF_SIGNING_KEY_PASSWORD: ${{ secrets.AAF_SIGNING_KEY_PASSWORD }}
         run: |
-          gradle --no-daemon :app:bundleRelease
+          if [[ -f gradlew ]]; then chmod +x gradlew; GRADLE=./gradlew; else GRADLE=gradle; fi
+          "$GRADLE" --no-daemon :app:bundleRelease
       - name: Verify APK
         if: inputs.build_type == 'apk'
         env:

@@ -43,7 +43,7 @@ jobs:
       - if: matrix.technology == 'native'
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.4.1'
       - if: matrix.technology == 'flutter'
         uses: subosito/flutter-action@v2
         with:

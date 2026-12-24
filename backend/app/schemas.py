@@ -1,10 +1,49 @@
 import re
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 PACKAGE_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$")
+
+
+Technology = Literal["native", "flutter", "maui", "react_native", "capacitor"]
+Answer = Annotated[str, StringConstraints(strip_whitespace=True, min_length=20, max_length=4000)]
+Item = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
+Colour = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
+
+
+class ProductBrief(BaseModel):
+    """What this one app is; the factory writes the app's eight specification files from it."""
+
+    purpose: Answer
+    audience: Answer
+    features: list[Item] = Field(min_length=1, max_length=100)
+    screens: list[Item] = Field(min_length=1, max_length=100)
+    design: Answer
+    primary_color: Colour | None = None
+    background_color: Colour | None = None
+    architecture: Answer
+    technology_reason: Answer
+    dependencies: list[Item] = Field(default_factory=list, max_length=100)
+    data_and_api: Answer
+    privacy: Answer
+    permissions: list[Item] = Field(default_factory=list, max_length=50)
+    acceptance: list[Item] = Field(min_length=1, max_length=100)
+    release: Answer
+
+
+class RepositoryCheck(BaseModel):
+    source_repository: str = Field(max_length=500)
+    technology: Technology
+    package_id: str = Field(max_length=255)
 
 
 class AppCreate(BaseModel):
@@ -18,8 +57,17 @@ class AppCreate(BaseModel):
     certificate_city: str = Field(min_length=1, max_length=128)
     certificate_state: str = Field(min_length=1, max_length=128)
     certificate_country: str = Field(min_length=2, max_length=2)
-    technology: Literal["native", "flutter", "maui", "react_native", "capacitor"] = "native"
+    technology: Technology = "native"
     owner_user_id: str | None = Field(default=None, max_length=36)
+    # Used only when the factory creates the repository; an existing one brings its own specs and code.
+    brief: ProductBrief | None = None
+    include_scaffold: bool = False
+
+    @model_validator(mode="after")
+    def require_brief_for_new_repository(self) -> "AppCreate":
+        if not self.source_repository and self.brief is None:
+            raise ValueError("Describe the app in the product brief, or give an existing repository")
+        return self
 
     @field_validator("package_id")
     @classmethod
@@ -76,6 +124,7 @@ class AppRead(BaseModel):
     certificate_serial_number: str | None = None
     certificate_validity_days: int | None = None
     technology: str | None = "native"
+    has_specs: bool = False
     owner_user_id: str | None = None
     owner_username: str | None = None
     owner_display_name: str | None = None

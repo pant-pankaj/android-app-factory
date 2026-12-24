@@ -77,12 +77,11 @@ class GitHubActions:
         return self._request(
             "POST",
             "/user/repos",
-            json={"name": name, "description": description, "private": True, "auto_init": True},
+            # GitHub allows 350 characters and no line breaks in a repository description.
+            json={"name": name, "description": " ".join(description.split())[:350], "private": True, "auto_init": True},
         )
 
     def put_file(self, full_name: str, branch: str, path: str, content: str, message: str) -> None:
-        import base64
-
         endpoint = f"/repos/{full_name}/contents/{path}"
         self._request(
             "PUT",
@@ -143,50 +142,27 @@ class GitHubActions:
         self.put_variable(full_name, "AAF_APP_LABEL", app_name)
 
     def install_workflow(self, full_name: str, branch: str, technology: str = "native") -> None:
+        """Add the standard release workflow, unless the repository already has its own."""
         path = ".github/workflows/android-build.yml"
-        workflow = starters.get(technology).workflow()
         try:
             existing = self.client.get(f"/repos/{full_name}/contents/{path}", params={"ref": branch})
         except httpx.HTTPError as exc:
             raise GitHubIntegrationError(f"Could not inspect workflow file: {type(exc).__name__}") from exc
         if existing.status_code == 404:
-            self._request(
-                "PUT",
-                f"/repos/{full_name}/contents/{path}",
-                json={"message": "Add Android App Factory release workflow", "content": base64.b64encode(workflow.encode()).decode(), "branch": branch},
-            )
-        elif existing.status_code < 400:
-            current = existing.json()
-            decoded = base64.b64decode(current["content"]).decode("utf-8")
-            if decoded != workflow:
-                self._request(
-                    "PUT",
-                    f"/repos/{full_name}/contents/{path}",
-                    json={"message": "Update Android App Factory release workflow", "content": base64.b64encode(workflow.encode()).decode(), "sha": current["sha"], "branch": branch},
-                )
-        else:
+            self.put_file(full_name, branch, path, starters.get(technology).workflow(), "Add release workflow")
+        elif existing.status_code >= 400:
             raise GitHubIntegrationError(f"Could not inspect workflow file (HTTP {existing.status_code})")
 
     def generate_android_repository(
-        self, name: str, package_id: str, description: str,
-        technology: str = "native", app_name: str | None = None,
+        self, name: str, description: str, files: dict[str, str]
     ) -> tuple[str, str]:
+        """Create a private repository holding exactly the given files."""
         repo = self.create_private_repository(name, description)
         full_name = repo["full_name"]
         branch = repo.get("default_branch") or "main"
-        starter = starters.get(technology)
-        for path, content in starter.files(package_id, app_name or description).items():
-            self.put_file(full_name, branch, path, content, "Create starter project")
+        for path, content in files.items():
+            self.put_file(full_name, branch, path, content, f"Add {path}")
         return full_name, branch
-
-    def prepare_repository(self, full_name: str, signing: dict[str, str]) -> tuple[str, str]:
-        repo = self.get_repository(full_name)
-        if repo.get("visibility") != "private":
-            raise GitHubIntegrationError("Android app source repositories must be private before signing secrets are installed")
-        branch = repo.get("default_branch") or "main"
-        self.install_workflow(full_name, branch)
-        self.provision_secrets(full_name, signing)
-        return branch, self.head_sha(full_name, branch)
 
     def download_source_archive(self, full_name: str, branch: str) -> bytes:
         """Download a repository snapshot through the authenticated GitHub API."""
@@ -272,8 +248,3 @@ class GitHubActions:
             with archive.open(item) as source, output.open("wb") as target:
                 target.write(source.read())
         return output
-
-
-# Kept for compatibility with existing imports and tests.
-_starter_project = starters.native.files
-_workflow_source = starters.native.workflow

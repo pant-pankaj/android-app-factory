@@ -1,6 +1,7 @@
 import json
 import re
 import tempfile
+import zipfile
 from pathlib import Path
 from uuid import uuid4
 
@@ -8,15 +9,21 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import starters
 from app.access import app_or_404, visible_apps
 from app.database import get_db
+from app.distinctness import build_profile
 from app.github_actions import GitHubActions, GitHubIntegrationError, repository_name
 from app.keystore_vault import KeystoreVault
 from app.models import AppProject, User
-from app.schemas import AppCreate, AppRead, OwnerAssign
+from app.repo_check import check_repository
+from app.repo_files import RepoFiles
+from app.schemas import AppCreate, AppRead, OwnerAssign, RepositoryCheck
 from app.security import Principal, current_principal, require_admin
 from app.settings import settings
 from app.signing import SigningError, ensure_signing_identity
+from app.specs import spec_files
+from app.starters.common import Look
 
 router = APIRouter(prefix="/api/apps", tags=["apps"])
 
@@ -33,6 +40,45 @@ def _repository_slug(name: str) -> str:
     return (slug[:70] or "android-app") + "-" + uuid4().hex[:8]
 
 
+def _inspect(source_repository: str, technology: str, package_id: str) -> tuple[RepoFiles, dict]:
+    """Download an existing repository and check it against what the factory needs."""
+    github = GitHubActions()
+    try:
+        full_name = repository_name(source_repository)
+        repo = github.get_repository(full_name)
+        if repo.get("visibility") != "private":
+            raise GitHubIntegrationError("Android app source repositories must be private")
+        archive = github.download_source_archive(full_name, repo.get("default_branch") or "main")
+    finally:
+        github.close()
+    files = RepoFiles.from_zip(archive)
+    return files, check_repository(files, technology, package_id)
+
+
+@router.post("/check-repository")
+def check_existing_repository(
+    payload: RepositoryCheck, _: Principal = Depends(require_admin)
+) -> dict[str, list[str]]:
+    """Dry run for registering an existing repository; changes nothing."""
+    try:
+        return _inspect(payload.source_repository, payload.technology, payload.package_id.strip())[1]
+    except (GitHubIntegrationError, zipfile.BadZipFile) as exc:
+        raise HTTPException(status_code=502, detail=f"Could not check the repository: {exc}") from exc
+
+
+def _new_repository_files(payload: AppCreate) -> dict[str, str]:
+    """The app's own specification files, plus a buildable scaffold only when asked for."""
+    starter = starters.get(payload.technology)
+    files = spec_files(payload.name, payload.package_id, starter.LABEL, payload.brief)
+    if payload.include_scaffold:
+        look = Look(
+            primary=payload.brief.primary_color or Look.primary,
+            background=payload.brief.background_color or Look.background,
+        )
+        files |= starter.files(payload.package_id, payload.name, look)
+    return files
+
+
 @router.post("", response_model=AppRead, status_code=status.HTTP_201_CREATED)
 def create_app(
     payload: AppCreate, db: Session = Depends(get_db), _: Principal = Depends(require_admin)
@@ -43,7 +89,24 @@ def create_app(
             raise HTTPException(status_code=422, detail="Choose an existing client account")
     if not settings.keystore_master_key_b64:
         raise HTTPException(status_code=503, detail="KEYSTORE_MASTER_KEY_B64 is not configured on the factory server")
-    project = AppProject(**payload.model_dump())
+    if payload.source_repository:
+        try:
+            files, result = _inspect(payload.source_repository, payload.technology, payload.package_id)
+        except (GitHubIntegrationError, zipfile.BadZipFile) as exc:
+            raise HTTPException(status_code=502, detail=f"App provisioning failed: {exc}") from exc
+        if result["problems"]:
+            raise HTTPException(
+                status_code=422,
+                detail="This repository is not ready to register. " + " ".join(result["problems"]),
+            )
+    else:
+        files = RepoFiles.from_mapping(_new_repository_files(payload))
+    project = AppProject(
+        **payload.model_dump(exclude={"brief", "include_scaffold"}),
+        source_profile=json.dumps(build_profile(files)),
+    )
+    if payload.brief and not project.description:
+        project.description = payload.brief.purpose
     db.add(project)
     try:
         db.flush()
@@ -72,15 +135,11 @@ def create_app(
         try:
             if project.source_repository:
                 full_name = repository_name(project.source_repository)
-                repo = github.get_repository(full_name)
-                if repo.get("visibility") != "private":
-                    raise GitHubIntegrationError("Android app source repositories must be private")
-                branch = repo.get("default_branch") or "main"
+                branch = github.get_repository(full_name).get("default_branch") or "main"
             else:
                 repo_name = _repository_slug(payload.name)
                 full_name, branch = github.generate_android_repository(
-                    repo_name, payload.package_id, payload.description or payload.name,
-                    technology=payload.technology, app_name=payload.name,
+                    repo_name, project.description or payload.name, files.text,
                 )
                 project.source_repository = f"https://github.com/{full_name}"
             full_name = repository_name(project.source_repository)

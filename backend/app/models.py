@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -33,6 +34,8 @@ class AppProject(Base):
     github_default_branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # "native", "flutter" or "maui"; NULL on apps created before technologies existed (= native).
     technology: Mapped[str | None] = mapped_column(String(24), nullable=True, default="native")
+    # JSON fingerprints of the app's specs, code and dependencies (see app.distinctness).
+    source_profile: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Client account that owns this app; NULL = visible to administrators only.
     owner_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -40,6 +43,10 @@ class AppProject(Base):
 
     jobs: Mapped[list["BuildJob"]] = relationship(back_populates="app", cascade="all, delete-orphan")
     owner: Mapped["User | None"] = relationship(foreign_keys=[owner_user_id], lazy="joined")
+
+    @property
+    def has_specs(self) -> bool:
+        return bool(self.source_profile and json.loads(self.source_profile)["has_specs"])
 
     @property
     def owner_username(self) -> str | None:
